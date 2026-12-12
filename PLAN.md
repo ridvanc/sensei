@@ -123,6 +123,10 @@ Seviyeler:
 **v0.2** (eklendi)
 - `checkup`: CLAUDE.md, `.claude/` ayarları, hook, skill, agent ve `.mcp.json` dosyalarını inceler; broken, risk, drift ve waste olarak raporlar, onaylanan düzeltmeleri uygular.
 
+**v0.3** (eklendi)
+- Track F: Craft. `brief` (iş odaklı brief), `polish` (craft skoru ve 1-2 tur iyileştirme), `compare` (iki işi karşılaştırıp arkasındaki alışkanlığı bulur), `help` (sıradaki adımı önerir).
+- `.sensei/taste.md`: projenin kalite çıtası; SessionStart hook her oturuma yükler.
+
 **v2**
 - `mission` + müfredat, `retro`, `progress`, `review`
 - Bitti kriteri: 2 haftalık kullanımda en az 3 görev tamamlanmış, journal birikmiş.

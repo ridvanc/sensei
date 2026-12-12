@@ -29,6 +29,8 @@ Write a note only when one of these is clearly true in this session:
 | Claude had to rediscover repo facts | "I searched for the test command twice. Two lines in CLAUDE.md would save that every session." | A |
 | A large task was done as one blob | "This touched 14 files in one go. Plan mode first, then steps of 2–3 files, would have made review easier." | C |
 | A manual check that a hook could enforce | "You reminded me twice not to edit generated files. A PreToolUse hook can block writes to `Generated/`." | B/D |
+| A user-facing screen shows the data model, not the user's job | "This screen shows both schemas side by side. The user wants to know if they're ready; /sensei:polish can turn it into a preview with a 'what's missing' line." | F |
+| The first output of user-facing work was accepted as is | "This screen went in on the first try. One /sensei:polish round usually catches the empty and error states." | F |
 | An AI feature is being built ad hoc | "This prompt is now product logic. Ten example inputs with expected outputs would be a first eval." | E |
 
 If none of these fits, write nothing. Silence is the default.

@@ -1,10 +1,10 @@
 {
   "name": "sensei",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Peer-level coach for mid and senior developers: audits your repo for engineering quality and AI-readiness, and grows you into an AI-native developer through work on your own codebase.",
   "author": {
     "name": "ridvanc"
   },
   "license": "MIT",
-  "keywords": ["coaching", "mentor", "audit", "ai-readiness", "developer-growth"]
+  "keywords": ["coaching", "craft", "ux", "mentor", "audit", "ai-readiness", "developer-growth"]
 }

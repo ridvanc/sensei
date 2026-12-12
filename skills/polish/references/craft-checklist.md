@@ -1,0 +1,58 @@
+# Craft checklist
+
+What separates work that "does the job" from work people enjoy using. Ten principles. Score each 0–2:
+
+- 0: missing
+- 1: partly there
+- 2: done well
+
+The craft score is out of 20. Each score needs evidence: a screenshot region, a component, a file and line, or an example response.
+
+The principles are written for screens. The "Non-UI" line under each one translates it for APIs, CLIs and docs.
+
+## 1. Outcome over structure
+Show what the result will look like, not the data model behind it. A preview built from real data beats two schema trees side by side.
+- Smell: the screen mirrors tables, JSON trees or internal objects.
+- Non-UI: API responses shaped around the client's use case, not the DB rows. Docs start with an example of the result.
+
+## 2. Status answers the user's question
+Users open a screen with a question: "Am I ready?", "What is missing?", "What broke?". The status area answers it in words.
+- Smell: raw counts with no meaning ("94 / 834 (11%)"). Is that good? What next?
+- Better: "12 required fields missing", "18 of the 20 key fields are ready".
+- Non-UI: a CLI prints a verdict and the next command, not just a dump.
+
+## 3. The user's language
+Use domain words the user says out loud. Put internal ids, codes, symbols and raw keys behind an "Advanced" toggle or a tooltip.
+- Smell: `fx`, `code = 1`, `[country] Spain`, enum names, GUIDs, column names as labels.
+- Non-UI: field names and error codes a client developer can guess without the source code.
+
+## 4. The system explains itself
+When the system decides something on the user's behalf, it says what and why: what is hidden, where something will appear, what will happen on save.
+- Good: "16 fields are hidden because they are empty for this hotel", with a "Show empty" toggle.
+- Smell: things silently disappear, are filtered or are reordered.
+
+## 5. The next step is obvious
+Prioritize and guide. Never dump 800 equal items. Show what matters most and where to continue.
+- Smell: a long flat list, everything collapsed, no "start here".
+- Better: progress per section, "most important unmapped fields first", a clear primary action.
+
+## 6. Useful defaults
+Open with something real: a sample record already selected, sensible filters, the last-used choice. An empty screen that needs three selections before it says anything is a tax.
+- Smell: required selections before anything renders; placeholders as the only content.
+
+## 7. Every state is designed
+Empty, loading, error, partial, huge volume, no permission. Each one tells the user what is going on and what to do.
+- Smell: blank areas, spinners forever, raw exception text, layouts that break with long names or 1000 rows.
+
+## 8. Copy that helps
+Labels, empty states and errors say what to do next. Buttons say what they do ("Save mapping", not "Submit").
+- Smell: "Error occurred", "No data", "Invalid input".
+- Non-UI: error bodies with what failed, why, and how to fix it.
+
+## 9. Automation with control
+When the system suggests something (auto-mapping, AI suggestions), the user can review, accept or reject it in bulk, and undo.
+- Smell: a "Suggest" button that silently changes data, or suggestions with no way to review them.
+
+## 10. Consistency
+Same components, spacing, wording and patterns as the rest of the product. One way to do one thing.
+- Smell: a new table style, a new button style, different terms for the same concept on two screens.

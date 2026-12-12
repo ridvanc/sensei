@@ -1,6 +1,6 @@
 # Tracks and levels
 
-Five tracks. Each level is defined by observable evidence, not by knowledge claims. A developer is at the highest level whose evidence they can show.
+Six tracks. Each level is defined by observable evidence, not by knowledge claims. A developer is at the highest level whose evidence they can show.
 
 L0 = not yet doing L1.
 
@@ -43,3 +43,11 @@ Putting models inside the product.
 - **L2 Configures**: structured outputs, tool use, streaming, prompt caching; handles errors and cost.
 - **L3 Builds**: shipped an agent, RAG or multi-step AI feature to real users.
 - **L4 Standardizes**: eval suite gating prompt and model changes; monitors quality, cost and latency in production.
+
+## F. Craft
+Turning work that does the job into work people enjoy using.
+
+- **L1 Uses**: aims for "used", not just "works"; looks at the result as its user would before calling it done.
+- **L2 Configures**: briefs describe the user's job, the question they bring and a quality bar or example, not only the data.
+- **L3 Builds**: every user-facing change gets a critique and polish round; the project keeps a taste file of principles.
+- **L4 Standardizes**: the team shares a quality bar; reviews check craft, not only correctness.
