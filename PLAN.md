@@ -29,6 +29,8 @@ sensei/
 │   │   └── SKILL.md
 │   ├── onboard/          # /sensei:onboard — profil mülakatı
 │   ├── audit/            # /sensei:audit — repo + AI-readiness denetimi
+│   ├── checkup/          # /sensei:checkup — Claude dosyalarını incele ve düzelt
+│   │   └── references/checks.md
 │   │   └── references/ai-readiness-rubric.md
 │   ├── review/           # /sensei:review — diff review (AI'ın yazdığı kod dahil)
 │   ├── challenge/        # /sensei:challenge — tasarım kararını sorgula
@@ -117,6 +119,9 @@ Seviyeler:
 **MVP** (kendi projende dogfood)
 - plugin iskeleti, `onboard`, `audit` + rubric, `coach` (light), SessionStart hook
 - Bitti kriteri: gerçek bir .NET/React reposunda audit anlamlı ve uygulanabilir 5+ bulgu üretiyor; coach bir oturumda en fazla 1 kez konuşuyor.
+
+**v0.2** (eklendi)
+- `checkup`: CLAUDE.md, `.claude/` ayarları, hook, skill, agent ve `.mcp.json` dosyalarını inceler; broken, risk, drift ve waste olarak raporlar, onaylanan düzeltmeleri uygular.
 
 **v2**
 - `mission` + müfredat, `retro`, `progress`, `review`

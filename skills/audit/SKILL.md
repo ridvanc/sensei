@@ -75,4 +75,6 @@ In chat, keep it short:
 - The top 3 priorities, one line each.
 - Ask which one to tackle now. Offer two ways: "I do it and explain the key decisions" or "you drive, I review".
 
+If any top finding is about Claude Code files (CLAUDE.md, `.claude/`, `.mcp.json`), add: "`/sensei:checkup` inspects and fixes those files in detail."
+
 The first time `.sensei/` is created in a repo, mention once that it can be committed (to share with the team) or added to `.gitignore`.

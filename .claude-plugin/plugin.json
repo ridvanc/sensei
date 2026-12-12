@@ -1,6 +1,6 @@
 {
   "name": "sensei",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Peer-level coach for mid and senior developers: audits your repo for engineering quality and AI-readiness, and grows you into an AI-native developer through work on your own codebase.",
   "author": {
     "name": "ridvanc"

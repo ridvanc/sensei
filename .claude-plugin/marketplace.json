@@ -8,7 +8,7 @@
       "name": "sensei",
       "source": "./",
       "description": "Peer-level coach for mid and senior developers: repo audit with AI-readiness score, profile-aware coaching, growth tracks toward AI-native development.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }

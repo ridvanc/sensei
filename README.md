@@ -27,6 +27,7 @@ Or through the marketplace, inside Claude Code:
 |---|---|
 | `/sensei:onboard` | 5-minute interview plus repo scan. Creates your profile and starting levels. |
 | `/sensei:audit [path]` | Engineering and AI-readiness audit. Writes `.sensei/audit.md` with the top 3 priorities. |
+| `/sensei:checkup [--user]` | Inspects CLAUDE.md, `.claude/` settings, hooks, skills, agents and `.mcp.json`. Finds broken config, security risks, stale facts and wasted context, then fixes what you approve. |
 | `/sensei:coach off\|light\|deep` | Sets how often the coach speaks. Default `light`: at most one note per session. |
 
 Coaching is automatic. A SessionStart hook loads a short profile summary, and after a task Claude may add one line like this:
