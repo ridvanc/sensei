@@ -2,60 +2,185 @@
 
 **Your AI-native engineering coach for Claude Code.**
 
-Two developers use the same AI. One ships screens that merely work; the other ships screens people love. The difference isn't the model: it's the brief, the quality bar, and the polish pass. sensei teaches those habits on your own codebase, for mid and senior developers who don't need the basics explained.
+[Türkçe](README.tr.md)
+
+Two developers use the same AI. One ships screens that merely work; the other ships screens people love. The difference isn't the model: it's the brief, the quality bar, and the polish pass. sensei teaches those habits on your own codebase. It is built for mid and senior developers and never explains the basics.
 
 - **Better work**: briefs that describe the user's job, a craft score for what you built, and a polish round that takes it from "does the job" to "pleasant to use".
 - **Better repo**: an engineering and AI-readiness audit, plus a checkup that finds what's broken in your CLAUDE.md and `.claude/` setup.
 - **Better you**: six growth tracks, levels backed by evidence, and one-line coaching notes at the right moment. Silent by default.
 
-## Quick start
+---
 
-Inside Claude Code:
+## Contents
+
+1. [Requirements](#1-requirements)
+2. [Install](#2-install)
+3. [Your first 15 minutes](#3-your-first-15-minutes)
+4. [The daily loop](#4-the-daily-loop)
+5. [Command reference](#5-command-reference)
+6. [Coaching](#6-coaching)
+7. [Files sensei creates](#7-files-sensei-creates)
+8. [Using sensei with a team](#8-using-sensei-with-a-team)
+9. [Update and uninstall](#9-update-and-uninstall)
+10. [Troubleshooting](#10-troubleshooting)
+11. [FAQ](#11-faq)
+
+---
+
+## 1. Requirements
+
+- **Claude Code** with plugin support. sensei works wherever Claude Code runs: terminal, IDE extensions, desktop app.
+- **bash**, for the session-start hook. macOS and Linux have it. On Windows, use WSL or Git Bash.
+- **git** is recommended. Several commands look at your working tree.
+
+## 2. Install
+
+### Option A: from GitHub (recommended)
+
+Inside Claude Code, run:
 
 ```
 /plugin marketplace add ridvanc/sensei
+```
+
+```
 /plugin install sensei@sensei-marketplace
 ```
 
-Restart Claude Code, then:
+Restart Claude Code.
+
+### Option B: from a local clone
+
+Use this to try changes or to run your own fork:
+
+```bash
+git clone https://github.com/ridvanc/sensei.git
+```
+
+```bash
+claude --plugin-dir /path/to/sensei
+```
+
+The plugin is active only for that session.
+
+### Check that it works
+
+Type `/sensei` in Claude Code. You should see `sensei:help`, `sensei:onboard`, `sensei:audit` and the rest. Then run:
 
 ```
 /sensei:help
 ```
 
-It checks where you are and tells you the one command to run next. The first time, that's `/sensei:onboard`, a 5-minute interview.
+If the commands don't show up, see [Troubleshooting](#10-troubleshooting).
 
-## Commands
+## 3. Your first 15 minutes
 
-| When | Command | What you get |
-|---|---|---|
-| First time | `/sensei:onboard` | Your profile and starting levels |
-| Not sure | `/sensei:help` | The map, and the next best step |
-| Before building something user-facing | `/sensei:brief <idea>` | A brief that describes the user's job, not the data |
-| It works but feels rough | `/sensei:polish [target]` | A craft score and a 1–2 round upgrade |
-| "Why is theirs better than mine?" | `/sensei:compare <theirs> <mine>` | Concrete gaps, and the habits behind them |
-| Repo health | `/sensei:audit [path]` | Engineering and AI-readiness report, top 3 priorities |
-| Claude setup is off | `/sensei:checkup [--user]` | Broken config, risks, stale facts and wasted context in CLAUDE.md, `.claude/` and `.mcp.json`, fixed with your approval |
-| Too chatty, or too quiet | `/sensei:coach off\|light\|deep` | Coach mode. Default `light`: at most one note per session |
+Open Claude Code in a real project you work on, not an empty folder.
 
-Screenshots work as input: paste them into `/sensei:compare` or `/sensei:polish`.
+### Step 1: `/sensei:onboard` (about 5 minutes)
 
-## A typical loop
+sensei asks two short batches of questions:
+- your role, experience and stack;
+- how you use AI today, from autocomplete to building your own skills;
+- your goal for the next three months, for example "make my work more polished";
+- where AI lets you down;
+- how often the coach should speak.
 
-1. `/sensei:brief "partner field mapping screen"`: sensei asks who uses it and what they need to see, then writes the brief.
-2. Build it with Claude from the brief.
-3. `/sensei:polish`: craft score 9/20. Two rounds later, 17/20.
-4. The principles you keep repeating go into `.sensei/taste.md`, and every future session follows them.
+It also takes a quick look at the repo: whether it has a CLAUDE.md, a `.claude/` folder, tests and CI. Then it proposes a starting level for each of the six tracks. Correct anything that's wrong. The result is saved to `~/.claude/sensei/profile.md`.
 
-## Coaching
+### Step 2: `/sensei:audit` (2–5 minutes)
 
-A SessionStart hook loads a short summary of your profile and your project's quality bar. After a task, Claude may add one line:
+Two read-only agents scan the repo in parallel, one for engineering quality and one for AI-readiness. You get:
+- an AI-readiness score out of 24;
+- the top 3 priorities, each with file references, why it matters, how to fix it, and how to do the fix with Claude;
+- a report saved to `.sensei/audit.md`.
+
+Pick one priority and fix it, either with Claude driving and explaining, or with you driving and Claude reviewing.
+
+### Step 3: `/sensei:checkup` (1–2 minutes)
+
+If the repo has a `CLAUDE.md`, `.claude/` or `.mcp.json`, this finds hooks that never fire, permission rules with typos, commands that no longer exist, committed secrets and wasted context. It fixes what you approve.
+
+You're set up. From here on, sensei mostly stays quiet until you call it.
+
+## 4. The daily loop
+
+This is where sensei pays off. Use it for any user-facing work: a screen, a flow, an API other people call.
+
+```
+ brief  ──►  build  ──►  polish  ──►  ship
+   ▲                        │
+   └──── taste.md ◄─────────┘
+```
+
+**1. Brief before you build.**
+
+```
+/sensei:brief partner field mapping screen
+```
+
+sensei asks at most five questions: who uses it, what question they bring when they open it, what success looks like, a reference to match, and constraints. Then it writes a brief and shows what your one-line request was missing. A request that describes *data* gets a screen that shows data. A brief that describes *the user's job* gets a screen built for that job.
+
+**2. Build** with Claude from the brief, as you normally would.
+
+**3. Polish when it works.**
+
+```
+/sensei:polish src/pages/Mapping
+```
+
+sensei looks at the result as its user would. If the app is running and a browser tool is available, it opens the screen; otherwise it reads the code. It scores the work on 10 craft principles, lists the gaps, and fixes the ones you choose, in one or two rounds: "9/20 → 17/20".
+
+**4. Keep what you learned.** When a principle keeps coming up, sensei offers to add it to `.sensei/taste.md`. Every future session loads those principles, so the bar is set once and applies to everything that follows.
+
+**When someone's work looks better than yours**, put the two side by side:
+
+```
+/sensei:compare ~/Desktop/their-screen.png ~/Desktop/my-screen.png
+```
+
+You can also paste screenshots straight into the prompt. sensei explains the concrete differences and the habit behind each one, such as the brief, iteration, checking the result by eye, or a quality bar.
+
+## 5. Command reference
+
+| Command | Use it when | Arguments | Output |
+|---|---|---|---|
+| `/sensei:help` | You're not sure what to do next | none | The command map and one recommended next step |
+| `/sensei:onboard` | First time, or to redo your profile | none | `~/.claude/sensei/profile.md` |
+| `/sensei:brief` | Before building something user-facing | what you want to build | `.sensei/briefs/<date>-<name>.md` |
+| `/sensei:polish` | It works but feels rough or technical | file, folder, URL or screenshot (default: uncommitted changes) | Craft score, gaps, fixes you approve |
+| `/sensei:compare` | Another piece of work looks better than yours | reference first, yours second: images, paths, URLs or PRs | Gap table, habits behind the gaps, upgrade plan |
+| `/sensei:audit` | Repo health, or "what should I fix first?" | optional path or focus area | `.sensei/audit.md` |
+| `/sensei:checkup` | Your Claude setup misbehaves | `--user` to include `~/.claude`, optional path | Findings in four groups (broken, risk, drift, waste), fixes you approve |
+| `/sensei:coach` | Change how often the coach speaks | `off`, `light` or `deep` | Updates your profile |
+
+Some skills also start on their own when they fit. For example, `checkup` starts if you ask "why isn't my hook firing?", and `polish` starts if you say "this screen feels too technical".
+
+## 6. Coaching
+
+At the start of every session, a hook loads a short summary of your profile, your project's quality bar and any open audit priorities: at most about 2,200 characters. After a task is done, Claude may add a single line:
 
 > sensei › This screen shows both schemas side by side. The user wants to know if they're ready; /sensei:polish can turn it into a preview with a "what's missing" line. (Track F)
 
-You can also ask: "How could I have done this better with Claude?"
+The coach speaks only on clear signals:
+- repeated manual work that a skill could take over;
+- a change that landed without verification;
+- facts Claude had to rediscover, which belong in CLAUDE.md;
+- an oversized task;
+- a manual check a hook could enforce;
+- a screen that shows the data model instead of the user's job;
+- a first draft accepted without a polish pass.
 
-## Tracks
+| Mode | Behavior |
+|---|---|
+| `off` | Silent. Speaks only when you ask. The quality bar still applies. |
+| `light` (default) | At most one note per session. |
+| `deep` | Up to three notes per session, and offers ~10-minute exercises. |
+
+You can always ask directly: "How could I have done this better with Claude?"
+
+### Tracks and levels
 
 | Track | Focus |
 |---|---|
@@ -66,23 +191,120 @@ You can also ask: "How could I have done this better with Claude?"
 | E. AI product building | Claude API, tool use, agents, evals |
 | F. Craft | Briefs, quality bar, polish rounds, taste |
 
-Levels: L1 uses, L2 configures, L3 builds, L4 standardizes for the team. A level needs evidence in a repo, not just intent.
+Every track has four levels: L1 uses, L2 configures, L3 builds, L4 standardizes for the team. A level needs evidence in a repo, not just intent.
 
-## Where data lives
+## 7. Files sensei creates
 
-| File | What | Share? |
+| File | What it holds | Commit it? |
 |---|---|---|
-| `~/.claude/sensei/profile.md`, `journal.md` | Your profile and coaching log | Personal |
-| `<repo>/.sensei/taste.md` | The project's quality bar | Commit it: your team gets the same bar |
-| `<repo>/.sensei/audit.md` | Latest audit | Your call |
-| `<repo>/.sensei/briefs/` | Briefs | Your call |
+| `~/.claude/sensei/profile.md` | Your profile, levels and coach mode | No: it's personal and lives outside the repo |
+| `~/.claude/sensei/journal.md` | A log of coaching notes | No: personal |
+| `.sensei/taste.md` | The project's quality bar | **Yes**: your team gets the same bar |
+| `.sensei/audit.md` | The latest audit | Optional |
+| `.sensei/briefs/` | Briefs | Optional: useful in PR descriptions |
 
-## Local development
+To keep everything except the quality bar out of git, add this to `.gitignore`:
 
-```bash
-claude --plugin-dir /path/to/sensei
+```gitignore
+.sensei/*
+!.sensei/taste.md
 ```
 
-## License
+Everything is plain Markdown, so you can edit any of it by hand. For example, you can lower a level or add a principle to `taste.md` directly.
 
-MIT
+## 8. Using sensei with a team
+
+To have Claude Code offer sensei to everyone who opens the repo, add this to the project's `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "sensei-marketplace": {
+      "source": { "source": "github", "repo": "ridvanc/sensei" }
+    }
+  },
+  "enabledPlugins": {
+    "sensei@sensei-marketplace": true
+  }
+}
+```
+
+Then:
+- Commit `.sensei/taste.md`, so the whole team builds against one quality bar.
+- Run `/sensei:audit` every few weeks. The report shows the delta from the previous run.
+- Each developer runs `/sensei:onboard` once. Profiles stay personal.
+
+## 9. Update and uninstall
+
+Update:
+
+```
+/plugin marketplace update sensei-marketplace
+```
+
+Restart Claude Code after updating.
+
+Uninstall:
+
+```
+/plugin uninstall sensei@sensei-marketplace
+```
+
+```
+/plugin marketplace remove sensei-marketplace
+```
+
+Remove your personal data too:
+
+```bash
+rm -rf ~/.claude/sensei
+```
+
+Project files live in each repo's `.sensei/` folder. Delete them there if you no longer want them.
+
+## 10. Troubleshooting
+
+**`/sensei:...` commands don't appear.**
+Restart Claude Code. Then open `/plugin` and check that `sensei` is installed and enabled. With `--plugin-dir`, check that the path points to the folder containing `.claude-plugin/`.
+
+**The coach never says anything.**
+That's usually intended: the default is at most one note per session, and only on clear signals. Check that `coach_mode` in `~/.claude/sensei/profile.md` is not `off`, or switch to `/sensei:coach deep` for a while.
+
+**The coach is too chatty.**
+
+```
+/sensei:coach off
+```
+
+**The session-start context is missing.**
+The hook needs `bash`. Run it by hand to see its output:
+
+```bash
+bash /path/to/sensei/hooks/session-start.sh
+```
+
+On Windows, run Claude Code from WSL or Git Bash.
+
+**My levels are wrong.**
+Edit the `## Levels` table in `~/.claude/sensei/profile.md`, or run `/sensei:onboard` again and choose "update".
+
+**The audit takes too long on a large monorepo.**
+Point it at one area: `/sensei:audit src/billing`.
+
+## 11. FAQ
+
+**Does sensei send my code anywhere?**
+No. sensei is only Markdown instructions and one bash script. It makes no network calls of its own. Your code goes only where Claude Code already sends it.
+
+**Does it cost tokens?**
+A little. The session-start context is at most about 2,200 characters. Commands cost what any Claude task of that size costs. The audit runs two agents on a smaller model.
+
+**Does it work with .NET, Java, Python, Go…?**
+Yes. The checks are stack-agnostic, and the audit includes extra hints for .NET and React.
+
+**Can I change the checklists?**
+Yes. Fork the repo and edit the files under `skills/*/references/`: the craft checklist, the AI-readiness rubric and the levels. For project-specific rules, use `.sensei/taste.md` instead.
+
+---
+
+MIT License · [Roadmap](PLAN.md)

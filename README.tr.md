@@ -1,0 +1,324 @@
+# sensei
+
+**Claude Code için AI-native mühendislik koçun.**
+
+[English](README.md)
+
+İki geliştirici aynı AI'ı kullanıyor. Birinin ekranları sadece iş görüyor, diğerininkini insanlar kullanmayı seviyor. Fark modelde değil; brief'te, kalite çıtasında ve son rötuş turunda. sensei bu alışkanlıkları senin kendi kodun üzerinde öğretir. Mid ve senior geliştiriciler için yapıldı, temel konuları anlatmaz.
+
+- **Daha iyi iş:** kullanıcının işini tarif eden brief'ler, yaptığın işe bir craft skoru ve işi "iş görüyor" seviyesinden "kullanması keyifli" seviyesine taşıyan bir polish turu.
+- **Daha iyi repo:** mühendislik ve AI-readiness denetimi, ayrıca CLAUDE.md ve `.claude/` kurulumundaki bozuklukları bulan bir checkup.
+- **Daha iyi sen:** altı gelişim track'i, kanıta dayalı seviyeler ve doğru anda tek satırlık koçluk notları. Varsayılan olarak sessizdir.
+
+---
+
+## İçindekiler
+
+1. [Gereksinimler](#1-gereksinimler)
+2. [Kurulum](#2-kurulum)
+3. [İlk 15 dakika](#3-ilk-15-dakika)
+4. [Günlük döngü](#4-günlük-döngü)
+5. [Komut referansı](#5-komut-referansı)
+6. [Koçluk](#6-koçluk)
+7. [sensei'nin oluşturduğu dosyalar](#7-senseinin-oluşturduğu-dosyalar)
+8. [Ekiple kullanım](#8-ekiple-kullanım)
+9. [Güncelleme ve kaldırma](#9-güncelleme-ve-kaldırma)
+10. [Sorun giderme](#10-sorun-giderme)
+11. [Sık sorulanlar](#11-sık-sorulanlar)
+
+---
+
+## 1. Gereksinimler
+
+- Plugin destekleyen bir **Claude Code**. sensei, Claude Code'un çalıştığı her yerde çalışır: terminal, IDE eklentileri, masaüstü uygulaması.
+- Oturum başı hook'u için **bash**. macOS ve Linux'ta zaten var. Windows'ta WSL ya da Git Bash kullan.
+- **git** önerilir. Bazı komutlar çalışma ağacındaki değişikliklere bakar.
+
+## 2. Kurulum
+
+### A yolu: GitHub'dan (önerilen)
+
+Claude Code içinde şunları çalıştır:
+
+```
+/plugin marketplace add ridvanc/sensei
+```
+
+```
+/plugin install sensei@sensei-marketplace
+```
+
+Ardından Claude Code'u yeniden başlat.
+
+### B yolu: yerel klondan
+
+Değişiklik denemek ya da kendi fork'unu kullanmak için:
+
+```bash
+git clone https://github.com/ridvanc/sensei.git
+```
+
+```bash
+claude --plugin-dir /path/to/sensei
+```
+
+Bu yolla plugin sadece o oturum boyunca aktif olur.
+
+### Çalıştığını kontrol et
+
+Claude Code'da `/sensei` yaz. `sensei:help`, `sensei:onboard`, `sensei:audit` ve diğer komutları görmelisin. Sonra şunu çalıştır:
+
+```
+/sensei:help
+```
+
+Komutlar görünmüyorsa [Sorun giderme](#10-sorun-giderme) bölümüne bak.
+
+## 3. İlk 15 dakika
+
+Claude Code'u boş bir klasörde değil, üzerinde çalıştığın gerçek bir projede aç.
+
+### Adım 1: `/sensei:onboard` (~5 dakika)
+
+İki kısa grup halinde şunları sorar:
+- rolün, deneyimin ve kullandığın teknolojiler,
+- AI'ı bugün nasıl kullandığın (autocomplete'ten kendi skill'lerini yazmaya kadar),
+- önümüzdeki 3 ay için hedefin (örneğin "işlerim daha cilalı olsun"),
+- AI'ın seni en çok nerede yarı yolda bıraktığı,
+- koçun ne sıklıkla konuşmasını istediğin.
+
+Repoya da hızlıca bakar: CLAUDE.md, `.claude/` klasörü, testler ve CI var mı. Sonra altı track için başlangıç seviyeleri önerir. Yanlış olanları düzeltebilirsin. Sonuç `~/.claude/sensei/profile.md` dosyasına kaydedilir.
+
+### Adım 2: `/sensei:audit` (2-5 dakika)
+
+İki salt-okunur agent repoyu paralel tarar: biri mühendislik kalitesine, diğeri AI-readiness'a bakar. Sonuçta şunları alırsın:
+- 24 üzerinden bir AI-readiness skoru,
+- ilk 3 öncelik: her biri için dosya referansı, neden önemli olduğu, nasıl düzeltileceği ve Claude ile nasıl yapılacağı,
+- `.sensei/audit.md` dosyasına kaydedilmiş rapor.
+
+Bir öncelik seç ve düzelt. İstersen Claude yapıp açıklar, istersen sen yazarsın ve Claude review eder.
+
+### Adım 3: `/sensei:checkup` (1-2 dakika)
+
+Repoda `CLAUDE.md`, `.claude/` ya da `.mcp.json` varsa bu dosyalarda şunları bulur:
+- hiç tetiklenmeyen hook'lar,
+- yazım hatalı izin kuralları,
+- artık var olmayan komutlar,
+- repoya girmiş secret'lar,
+- boşa harcanan context.
+
+Onayladığın düzeltmeleri uygular.
+
+Kurulum tamam. Bundan sonra sen çağırana kadar sensei çoğunlukla sessiz kalır.
+
+## 4. Günlük döngü
+
+sensei'nin asıl faydası burada. Kullanıcıya dokunan her işte kullan: bir ekran, bir akış ya da başkalarının çağırdığı bir API.
+
+```
+ brief  ──►  geliştir  ──►  polish  ──►  yayınla
+   ▲                           │
+   └──── taste.md ◄────────────┘
+```
+
+**1. Geliştirmeden önce brief yaz.**
+
+```
+/sensei:brief partner alan eşleştirme ekranı
+```
+
+sensei en fazla 5 soru sorar:
+- Kim kullanacak?
+- Ekranı açarken aklında hangi soru var?
+- Başarı neye benziyor?
+- Benzemesi gereken bir örnek var mı?
+- Kısıtlar neler?
+
+Sonra brief'i yazar ve tek satırlık isteğinde neyin eksik olduğunu gösterir. *Veriyi* tarif eden bir istek, veriyi gösteren bir ekran getirir. *Kullanıcının işini* tarif eden bir brief ise o iş için tasarlanmış bir ekran getirir.
+
+**2. Geliştir.** Brief'le birlikte Claude'la her zamanki gibi çalış.
+
+**3. Çalışınca polish yap.**
+
+```
+/sensei:polish src/pages/Mapping
+```
+
+sensei sonuca, kullanıcı nasıl görecekse öyle bakar. Uygulama çalışıyor ve tarayıcı aracı varsa ekranı açar, yoksa kodu okur. İşi 10 craft ilkesine göre puanlar, eksikleri listeler ve seçtiklerini 1-2 turda düzeltir. Örnek: "9/20 → 17/20".
+
+**4. Öğrendiğini sakla.** Bir ilke tekrar tekrar karşına çıkınca sensei onu `.sensei/taste.md` dosyasına eklemeyi önerir. Sonraki her oturum bu ilkeleri yükler. Böylece çıta bir kez konur ve sonraki tüm işlere uygulanır.
+
+**Birinin işi seninkinden iyi görünüyorsa** ikisini yan yana koy:
+
+```
+/sensei:compare ~/Desktop/onun-ekrani.png ~/Desktop/benim-ekranim.png
+```
+
+Ekran görüntülerini doğrudan prompt'a da yapıştırabilirsin. sensei somut farkları ve her farkın arkasındaki alışkanlığı açıklar: brief, iterasyon, sonucu gözle kontrol etmek ya da kalite çıtası.
+
+## 5. Komut referansı
+
+| Komut | Ne zaman | Argüman | Çıktı |
+|---|---|---|---|
+| `/sensei:help` | Ne yapacağından emin değilsen | yok | Komut haritası ve önerilen tek sonraki adım |
+| `/sensei:onboard` | İlk kez, ya da profili yenilemek için | yok | `~/.claude/sensei/profile.md` |
+| `/sensei:brief` | Kullanıcıya dokunan bir şey yapmadan önce | ne yapmak istediğin | `.sensei/briefs/<tarih>-<isim>.md` |
+| `/sensei:polish` | Çalışıyor ama kaba ya da teknik duruyorsa | dosya, klasör, URL ya da ekran görüntüsü (varsayılan: commit edilmemiş değişiklikler) | Craft skoru, eksikler, onayladığın düzeltmeler |
+| `/sensei:compare` | Başka bir iş seninkinden iyi görünüyorsa | önce referans, sonra seninki: görsel, yol, URL ya da PR | Fark tablosu, arkadaki alışkanlıklar, iyileştirme planı |
+| `/sensei:audit` | Repo sağlığı için, ya da "önce neyi düzelteyim?" | isteğe bağlı yol ya da odak alanı | `.sensei/audit.md` |
+| `/sensei:checkup` | Claude kurulumun tuhaf davranıyorsa | `~/.claude`'u da dahil etmek için `--user`, isteğe bağlı yol | Dört gruplu bulgular (broken, risk, drift, waste) ve onayladığın düzeltmeler |
+| `/sensei:coach` | Koçun konuşma sıklığını değiştirmek için | `off`, `light` ya da `deep` | Profilini günceller |
+
+Bazı skill'ler uygun durumda kendiliğinden devreye girer. Örneğin "hook'um neden tetiklenmiyor?" diye sorarsan `checkup`, "bu ekran fazla teknik" dersen `polish` başlar.
+
+## 6. Koçluk
+
+Her oturumun başında bir hook en fazla ~2.200 karakterlik bir özet yükler: profilin, projenin kalite çıtası ve açık audit öncelikleri. Bir iş bittikten sonra Claude tek bir satır ekleyebilir:
+
+> sensei › Bu ekran iki şemayı yan yana gösteriyor. Kullanıcı hazır olup olmadığını bilmek istiyor; /sensei:polish bunu "ne eksik" satırı olan bir önizlemeye çevirebilir. (Track F)
+
+Koç sadece net sinyallerde konuşur:
+- bir skill'in devralabileceği tekrarlayan elle yapılan işler,
+- doğrulanmadan giren bir değişiklik,
+- Claude'un tekrar keşfetmek zorunda kaldığı, aslında CLAUDE.md'de olması gereken bilgiler,
+- fazla büyük bir görev,
+- bir hook'un yapabileceği elle yapılan bir kontrol,
+- kullanıcının işi yerine veri modelini gösteren bir ekran,
+- polish turu yapılmadan kabul edilmiş bir ilk taslak.
+
+| Mod | Davranış |
+|---|---|
+| `off` | Sessiz, sadece sorarsan konuşur. Kalite çıtası yine uygulanır. |
+| `light` (varsayılan) | Oturum başına en fazla 1 not. |
+| `deep` | Oturum başına 3 nota kadar, ayrıca ~10 dakikalık alıştırmalar önerir. |
+
+Her zaman doğrudan da sorabilirsin: "Bunu Claude ile nasıl daha iyi yapardım?"
+
+### Track'ler ve seviyeler
+
+| Track | Odak |
+|---|---|
+| A. Context engineering | CLAUDE.md, reponun gezilebilirliği, memory |
+| B. Verification | Doğrulama aracı olarak testler, AI çıktısının review'ı, guardrail hook'ları |
+| C. Delegation | Planlama, görevleri boyutlandırma, subagent'lar, paralel çalışma |
+| D. Extending | Skill'ler, hook'lar, MCP, ekip plugin'leri |
+| E. AI product building | Claude API, tool use, agent'lar, eval'ler |
+| F. Craft | Brief, kalite çıtası, polish turları, taste |
+
+Her track'te dört seviye var: L1 kullanır, L2 yapılandırır, L3 inşa eder, L4 ekip için standartlaştırır. Bir seviyeye çıkmak için niyet yetmez, repoda kanıt gerekir.
+
+## 7. sensei'nin oluşturduğu dosyalar
+
+| Dosya | İçerik | Commit edilsin mi? |
+|---|---|---|
+| `~/.claude/sensei/profile.md` | Profilin, seviyelerin, koç modu | Hayır: kişisel, repo dışında durur |
+| `~/.claude/sensei/journal.md` | Koçluk notlarının kaydı | Hayır: kişisel |
+| `.sensei/taste.md` | Projenin kalite çıtası | **Evet**: ekip aynı çıtayla çalışır |
+| `.sensei/audit.md` | Son audit raporu | İsteğe bağlı |
+| `.sensei/briefs/` | Brief'ler | İsteğe bağlı, PR açıklamalarında işe yarar |
+
+Kalite çıtası dışındaki her şeyi git dışında tutmak için `.gitignore` dosyasına şunu ekle:
+
+```gitignore
+.sensei/*
+!.sensei/taste.md
+```
+
+Hepsi düz Markdown dosyası, elle düzenleyebilirsin. Örneğin bir seviyeyi düşürebilir ya da `taste.md` dosyasına doğrudan ilke ekleyebilirsin.
+
+## 8. Ekiple kullanım
+
+Repoyu açan herkese Claude Code'un sensei'yi önermesi için projenin `.claude/settings.json` dosyasına şunu ekle:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "sensei-marketplace": {
+      "source": { "source": "github", "repo": "ridvanc/sensei" }
+    }
+  },
+  "enabledPlugins": {
+    "sensei@sensei-marketplace": true
+  }
+}
+```
+
+Sonra:
+- `.sensei/taste.md` dosyasını commit et. Böylece tüm ekip tek bir kalite çıtasıyla çalışır.
+- Birkaç haftada bir `/sensei:audit` çalıştır. Rapor bir önceki çalıştırmaya göre farkı gösterir.
+- Her geliştirici bir kez `/sensei:onboard` çalıştırır. Profiller kişisel kalır.
+
+## 9. Güncelleme ve kaldırma
+
+Güncellemek için:
+
+```
+/plugin marketplace update sensei-marketplace
+```
+
+Güncellemeden sonra Claude Code'u yeniden başlat.
+
+Kaldırmak için:
+
+```
+/plugin uninstall sensei@sensei-marketplace
+```
+
+```
+/plugin marketplace remove sensei-marketplace
+```
+
+Kişisel verilerini de silmek için:
+
+```bash
+rm -rf ~/.claude/sensei
+```
+
+Proje dosyaları her reponun `.sensei/` klasöründe durur. Artık istemiyorsan oradan sil.
+
+## 10. Sorun giderme
+
+**`/sensei:...` komutları görünmüyor.**
+Claude Code'u yeniden başlat. Sonra `/plugin` menüsünü aç ve `sensei`'nin kurulu ve etkin olduğunu kontrol et. `--plugin-dir` kullanıyorsan yolun `.claude-plugin/` klasörünü içeren klasörü gösterdiğinden emin ol.
+
+**Koç hiç konuşmuyor.**
+Bu genelde bilerek böyle: varsayılan ayarda oturum başına en fazla 1 not düşer, o da sadece net sinyallerde. `~/.claude/sensei/profile.md` dosyasındaki `coach_mode` değerinin `off` olmadığını kontrol et ya da bir süreliğine `/sensei:coach deep` moduna geç.
+
+**Koç fazla konuşuyor.**
+
+```
+/sensei:coach off
+```
+
+**Oturum başı context'i gelmiyor.**
+Hook'un çalışması için `bash` gerekir. Çıktısını görmek için hook'u elle çalıştır:
+
+```bash
+bash /path/to/sensei/hooks/session-start.sh
+```
+
+Windows'ta Claude Code'u WSL ya da Git Bash içinden çalıştır.
+
+**Seviyelerim yanlış.**
+`~/.claude/sensei/profile.md` dosyasındaki `## Levels` tablosunu düzenle ya da `/sensei:onboard` komutunu tekrar çalıştırıp "güncelle" seçeneğini seç.
+
+**Audit büyük bir monorepo'da çok uzun sürüyor.**
+Tek bir alana odakla: `/sensei:audit src/billing`.
+
+## 11. Sık sorulanlar
+
+**sensei kodumu bir yere gönderiyor mu?**
+Hayır. sensei sadece Markdown talimatlardan ve bir bash script'inden oluşur, kendi başına hiçbir ağ çağrısı yapmaz. Kodun sadece Claude Code'un zaten gönderdiği yere gider.
+
+**Token harcatır mı?**
+Biraz. Oturum başı context'i en fazla ~2.200 karakter. Komutlar, aynı büyüklükteki herhangi bir Claude görevi kadar tutar. Audit iki agent'ı daha küçük bir modelle çalıştırır.
+
+**.NET, Java, Python, Go ile çalışır mı?**
+Evet. Kontroller teknolojiden bağımsızdır. Audit, .NET ve React için ek ipuçları da içerir.
+
+**Kontrol listelerini değiştirebilir miyim?**
+Evet. Repoyu fork'la ve `skills/*/references/` altındaki dosyaları düzenle: craft kontrol listesi, AI-readiness rubric'i ve seviyeler. Projeye özel kurallar içinse `.sensei/taste.md` dosyasını kullan.
+
+---
+
+MIT Lisansı · [Yol haritası](PLAN.md)
