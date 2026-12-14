@@ -9,9 +9,7 @@
 
 <p align="center"><a href="README.tr.md">Türkçe</a></p>
 
-<p align="center">
-  <a href="assets/sensei-intro.mp4"><img src="assets/sensei-intro-poster.png" alt="Watch the 73-second intro video" width="270"></a>
-</p>
+https://github.com/user-attachments/assets/7d4ab8d0-71c2-470c-9a4f-4623bbdb33e8
 
 Two developers use the same AI. One ships screens that merely work; the other ships screens people love. The difference isn't the model: it's the brief, the quality bar, and the polish pass. sensei teaches those habits on your own codebase. It is built for mid and senior developers and never explains the basics.
 

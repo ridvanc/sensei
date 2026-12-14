@@ -9,9 +9,9 @@
 
 <p align="center"><a href="README.md">English</a></p>
 
-<p align="center">
-  <a href="assets/sensei-intro.mp4"><img src="assets/sensei-intro-poster.png" alt="73 saniyelik tanıtım videosunu izle (İngilizce)" width="270"></a>
-</p>
+_Tanıtım videosu (İngilizce):_
+
+https://github.com/user-attachments/assets/7d4ab8d0-71c2-470c-9a4f-4623bbdb33e8
 
 İki geliştirici aynı AI'ı kullanıyor. Birinin ekranları sadece iş görüyor, diğerininkini insanlar kullanmayı seviyor. Fark modelde değil; brief'te, kalite çıtasında ve son rötuş turunda. sensei bu alışkanlıkları senin kendi kodun üzerinde öğretir. Mid ve senior geliştiriciler için yapıldı, temel konuları anlatmaz.
 
