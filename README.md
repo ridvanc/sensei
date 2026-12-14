@@ -6,7 +6,7 @@
 
 Two developers use the same AI. One ships screens that merely work; the other ships screens people love. The difference isn't the model: it's the brief, the quality bar, and the polish pass. sensei teaches those habits on your own codebase. It is built for mid and senior developers and never explains the basics.
 
-- **Better work**: briefs that describe the user's job, a craft score for what you built, and a polish round that takes it from "does the job" to "pleasant to use".
+- **Better work**: briefs that describe the user's job, a craft score for what you built, and a polish round that takes it from "does the job" to "pleasant to use". It covers existing code too: bug fixes, features added to existing screens, redesigns, and a review before every PR.
 - **Better repo**: an engineering and AI-readiness audit, plus a checkup that finds what's broken in your CLAUDE.md and `.claude/` setup.
 - **Better you**: six growth tracks, levels backed by evidence, and one-line coaching notes at the right moment. Silent by default.
 
@@ -104,6 +104,23 @@ If the repo has a `CLAUDE.md`, `.claude/` or `.mcp.json`, this finds hooks that 
 
 You're set up. From here on, sensei mostly stays quiet until you call it.
 
+### The one command to remember
+
+```
+/sensei:do <what you want, or what's wrong, in your own words>
+```
+
+You don't need to know which command fits. Describe the problem, and sensei picks the flow and runs it. It tells you in one line which flow it chose and why.
+
+```
+/sensei:do the mapping screen crashes with ZeroDivisionError for new partners   → fix
+/sensei:do add a bulk export button to the mapping screen                       → brief (change mode), then build
+/sensei:do I don't like the mapping screen, it's too technical                  → redesign
+/sensei:do rename getData to fetchHotels                                        → just does it
+```
+
+Say "just do it" to skip the process for a task. When the work is done, sensei suggests the next step, such as polish or review, but does not start it unasked. The specific commands below are there when you want them.
+
 ## 4. The daily loop
 
 This is where sensei pays off. Use it for any user-facing work: a screen, a flow, an API other people call.
@@ -142,13 +159,74 @@ sensei looks at the result as its user would. If the app is running and a browse
 
 You can also paste screenshots straight into the prompt. sensei explains the concrete differences and the habit behind each one, such as the brief, iteration, checking the result by eye, or a quality bar.
 
+### Working on existing code
+
+Most days you're not building a new screen. You're fixing a bug, adding to an existing screen, or reworking one you don't like. Each case has its own loop:
+
+| Situation | Loop |
+|---|---|
+| **Fixing a bug** | `/sensei:fix` ──► `/sensei:review` |
+| **Adding a feature to an existing screen** | `/sensei:brief` (change mode) ──► build ──► `/sensei:polish` (only the change) ──► `/sensei:review` |
+| **You don't like a screen** | `/sensei:redesign` ──► `/sensei:review` |
+| **Tidying a screen that works** | `/sensei:polish` ──► `/sensei:review` |
+
+**Fixing a bug**
+
+```
+/sensei:fix total shows NaN% for new partners
+```
+
+You can also paste an issue, an error message or a stack trace. sensei:
+1. reproduces the bug first with a failing test, and does not change code before that test is red;
+2. finds the root cause and explains it in three lines: symptom, cause, why it slipped through;
+3. makes the smallest fix, with no refactors mixed in;
+4. proves the fix: the test is green and related tests still pass;
+5. searches for the same mistake elsewhere;
+6. writes a summary ready for the commit message.
+
+It also tells you when a fix only patches a symptom, like a null check placed where the bad value shows up rather than where it is created.
+
+**Adding a feature to an existing screen**
+
+```
+/sensei:brief add a bulk export button to the mapping screen
+```
+
+`brief` sees that the screen already exists and switches to change mode. It reads the current screen first and writes down today's flow, the flow after the change, and a "must not break" list. Afterwards, `/sensei:polish` scores only what you touched, and offers at most two small "leave it better" fixes nearby. It never redesigns the whole screen unasked.
+
+**You don't like a screen**
+
+```
+/sensei:redesign src/pages/Mapping   too technical, users get lost
+```
+
+sensei first lists everything the screen does today, so nothing users rely on gets lost. Then it rebuilds the user's job, diagnoses the structural problems, and proposes two or three distinct directions as wireframes. You pick one, and it rebuilds the screen step by step: structure, then states, then copy. It ends with a before-and-after score, for example "6/20 → 16/20".
+
+**Before every commit or PR**
+
+```
+/sensei:review
+```
+
+sensei gives a verdict (Ship, Ship after fixes, or Rework) with up to 10 findings. It checks for:
+- mistakes typical of AI-written code: invented APIs, tests bent to pass, duplicated helpers;
+- blast radius: every caller of what you changed;
+- test coverage;
+- the craft of any touched UI.
+
+It also drafts the PR description.
+
 ## 5. Command reference
 
 | Command | Use it when | Arguments | Output |
 |---|---|---|---|
+| `/sensei:do` | Anything: describe it in your own words | free text, screenshots, errors | sensei picks the right flow below and runs it |
 | `/sensei:help` | You're not sure what to do next | none | The command map and one recommended next step |
 | `/sensei:onboard` | First time, or to redo your profile | none | `~/.claude/sensei/profile.md` |
-| `/sensei:brief` | Before building something user-facing | what you want to build | `.sensei/briefs/<date>-<name>.md` |
+| `/sensei:brief` | Before building something user-facing, or changing an existing screen | what you want to build or change | `.sensei/briefs/<date>-<name>.md` |
+| `/sensei:fix` | A bug to fix | bug description, issue, error or stack trace | Reproduction test, root cause, fix, siblings, commit summary |
+| `/sensei:redesign` | You don't like an existing screen | screen (file, folder, URL or screenshot), optionally what you dislike | Must-not-lose list, 2–3 wireframe directions, step-by-step rebuild |
+| `/sensei:review` | Before a commit or PR | optional base branch, commit or PR | Verdict, findings, PR description |
 | `/sensei:polish` | It works but feels rough or technical | file, folder, URL or screenshot (default: uncommitted changes) | Craft score, gaps, fixes you approve |
 | `/sensei:compare` | Another piece of work looks better than yours | reference first, yours second: images, paths, URLs or PRs | Gap table, habits behind the gaps, upgrade plan |
 | `/sensei:audit` | Repo health, or "what should I fix first?" | optional path or focus area | `.sensei/audit.md` |

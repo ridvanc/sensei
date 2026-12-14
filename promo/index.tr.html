@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>sensei promo</title>
+<style>
+  :root {
+    --bg: #0c0d10;
+    --panel: #15171c;
+    --line: #262a33;
+    --text: #eceae4;
+    --dim: #8a8f99;
+    --accent: #ff7a45;
+    --green: #5fd68a;
+    --blue: #7fb4ff;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+  body { font-family: var(--sans); color: var(--text); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background: radial-gradient(900px 900px at 70% 18%, #1a1512 0%, var(--bg) 60%); }
+  .scene { position: absolute; inset: 0; opacity: 0; display: flex; align-items: center; justify-content: center; }
+  .big { font-size: 88px; padding: 0 70px; font-weight: 700; letter-spacing: -2.5px; line-height: 1.08; }
+  .mid { font-size: 58px; padding: 0 60px; font-weight: 600; letter-spacing: -1.5px; line-height: 1.15; }
+  .dim { color: var(--dim); }
+  .acc { color: var(--accent); }
+  .center { text-align: center; }
+  .reveal { display: block; opacity: 0; }
+
+  /* logo */
+  .logo { font-size: 200px; font-weight: 800; letter-spacing: -8px; position: relative; }
+  .logo .dot { color: var(--accent); }
+  .brush { height: 14px; background: var(--accent); border-radius: 7px; margin-top: 8px; transform-origin: left center; }
+  .tagline { font-size: 38px; padding: 0 40px; color: var(--dim); margin-top: 36px; font-weight: 500; letter-spacing: -0.5px; }
+
+  /* demo layout */
+  .demo { width: 960px; display: flex; flex-direction: column; gap: 64px; }
+  .step-no { font-family: var(--mono); font-size: 28px; color: var(--accent); margin-bottom: 20px; letter-spacing: 2px; }
+  .step-title { font-size: 80px; font-weight: 700; letter-spacing: -2px; line-height: 1.05; }
+  .step-sub { font-size: 32px; color: var(--dim); margin-top: 28px; line-height: 1.4; }
+
+  .term { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+    box-shadow: 0 40px 120px rgba(0,0,0,.55); }
+  .term-bar { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+  .term-bar i { width: 15px; height: 15px; border-radius: 50%; background: #2e323b; display: block; }
+  .term-bar span { margin-left: 16px; font-family: var(--mono); font-size: 20px; color: var(--dim); }
+  .term-body { font-family: var(--mono); font-size: 26px; line-height: 1.6; padding: 30px 36px; min-height: 640px; white-space: pre; }
+  .term-body .p { color: var(--accent); }
+  .term-body .g { color: var(--green); }
+  .term-body .b { color: var(--blue); }
+  .term-body .d { color: var(--dim); }
+  .term-body .w { color: var(--text); }
+  .cursor { display: inline-block; width: 14px; height: 30px; background: var(--text); vertical-align: -5px; margin-left: 2px; }
+
+  /* score */
+  .score { margin-top: 18px; }
+  .score-num { font-family: var(--sans); font-size: 120px; font-weight: 800; letter-spacing: -4px; line-height: 1; }
+  .score-num small { font-size: 48px; color: var(--dim); font-weight: 600; letter-spacing: 0; }
+  .bar { height: 18px; background: #23262d; border-radius: 9px; margin: 22px 0 26px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); border-radius: 9px; }
+  .rows { display: grid; grid-template-columns: 1fr; gap: 8px; font-family: var(--mono); font-size: 27px; }
+  .rows div { opacity: 0; }
+
+  /* audit */
+  .ring-wrap { display: flex; flex-direction: column; gap: 40px; align-items: flex-start; }
+  .prio { font-family: var(--mono); font-size: 27px; line-height: 1.55; }
+  .prio div { opacity: 0; }
+  .prio .p { color: var(--accent); } .prio .g { color: var(--green); } .prio .d { color: var(--dim); }
+
+  /* coach */
+  .note { font-family: var(--mono); font-size: 32px; line-height: 1.55; width: 960px;
+    background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--accent);
+    border-radius: 14px; padding: 40px 48px; white-space: normal; }
+  .tracks { display: grid; grid-template-columns: repeat(2, 468px); gap: 24px; margin-top: 60px; }
+  .track { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 26px 30px; opacity: 0; }
+  .track b { font-family: var(--mono); color: var(--accent); font-size: 24px; display: block; margin-bottom: 8px; }
+  .track span { font-size: 30px; font-weight: 600; }
+  .lv { display: flex; gap: 8px; margin-top: 16px; }
+  .lv i { flex: 1; height: 8px; border-radius: 4px; background: #2a2e36; display: block; }
+  .lv i.on { background: var(--accent); }
+
+  /* cta */
+  .cmd { font-family: var(--mono); font-size: 31px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 22px 36px; margin-top: 22px; display: inline-block; opacity: 0; }
+  .cmd .p { color: var(--accent); }
+  .url { font-family: var(--mono); font-size: 30px; color: var(--dim); margin-top: 56px; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. hook -->
+  <section class="scene" id="s1"><div class="center">
+    <div class="big reveal" data-at="0.3">İki geliştirici.<br>Aynı AI.</div>
+    <div class="mid reveal dim" data-at="2.0" style="margin-top:70px">Birinin ekranları sadece <em style="font-style:normal" class="w">iş görüyor</em>.</div>
+    <div class="mid reveal" data-at="3.0" style="margin-top:14px">Diğerininkini insanlar <span class="acc">seviyor</span>.</div>
+  </div></section>
+
+  <!-- 2. why -->
+  <section class="scene" id="s2"><div class="center">
+    <div class="big reveal" data-at="0.2">Fark modelde değil.</div>
+    <div class="mid reveal dim" data-at="1.4" style="margin-top:64px">Fark</div>
+    <div class="mid reveal" data-at="1.8" style="margin-top:10px"><span class="acc">brief'te</span>,</div>
+    <div class="mid reveal" data-at="2.3"><span class="acc">kalite çıtasında</span></div>
+    <div class="mid reveal" data-at="2.8">ve <span class="acc">polish turunda</span>.</div>
+  </div></section>
+
+  <!-- 3. logo -->
+  <section class="scene" id="s3"><div class="center">
+    <div class="logo" id="logo">sensei<span class="dot">.</span></div>
+    <div class="brush" id="brush"></div>
+    <div class="tagline reveal" data-at="1.0">Claude Code için AI-native mühendislik koçun</div>
+  </div></section>
+
+  <!-- 4. brief -->
+  <section class="scene" id="s4"><div class="demo">
+    <div>
+      <div class="step-no">01 · BRIEF</div>
+      <div class="step-title">Önce brief, sonra kod.</div>
+      <div class="step-sub">Beş soru, tek satırlık isteği kullanıcının işine çevirir.</div>
+    </div>
+    <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>claude — ~/acme-app</span></div>
+      <div class="term-body" id="t4"></div></div>
+  </div></section>
+
+  <!-- 5. polish -->
+  <section class="scene" id="s5"><div class="demo">
+    <div>
+      <div class="step-no">02 · POLISH</div>
+      <div class="step-title">“İş görüyor”dan “kullanması keyifli”ye.</div>
+      <div class="step-sub">10 craft ilkesine göre puanlanır. Düzeltmeleri sen seçersin.</div>
+    </div>
+    <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>claude — ~/acme-app</span></div>
+      <div class="term-body" id="t5" style="min-height:0"></div>
+      <div style="padding: 0 36px 34px">
+        <div class="score" id="score" style="opacity:0">
+          <div class="score-num"><span id="scoreN">9</span><small> / 20 craft skoru</small></div>
+          <div class="bar"><div id="scoreBar" style="width:45%"></div></div>
+          <div class="rows" id="rows">
+            <div><span class="g">✓</span> Yapıdan önce sonuç</div>
+            <div><span class="g">✓</span> Durum soruyu cevaplar</div>
+            <div><span class="g">✓</span> Kullanıcının dili</div>
+            <div><span class="g">✓</span> Sonraki adım belli</div>
+            <div><span class="g">✓</span> Her durum tasarlanmış</div>
+            <div><span class="g">✓</span> Yardımcı olan metin</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 6. audit -->
+  <section class="scene" id="s6"><div class="demo">
+    <div>
+      <div class="step-no">03 · AUDIT</div>
+      <div class="step-title">Önce neyi düzelteceğini bil.</div>
+      <div class="step-sub">Mühendislik kalitesi ve AI-readiness, paralel taranır.</div>
+    </div>
+    <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>claude — ~/acme-app</span></div>
+      <div class="term-body" id="t6" style="min-height:0"></div>
+      <div style="padding: 0 36px 40px" class="ring-wrap" id="auditCard">
+        <svg width="250" height="250" viewBox="0 0 250 250">
+          <circle cx="125" cy="125" r="105" fill="none" stroke="#23262d" stroke-width="20"/>
+          <circle id="ring" cx="125" cy="125" r="105" fill="none" stroke="#ff7a45" stroke-width="20"
+            stroke-linecap="round" stroke-dasharray="659.7" stroke-dashoffset="659.7" transform="rotate(-90 125 125)"/>
+          <text x="125" y="135" text-anchor="middle" style="font-family:-apple-system,Helvetica Neue,sans-serif" font-size="84" font-weight="800" fill="#eceae4" id="ringN">0</text>
+          <text x="125" y="170" text-anchor="middle" style="font-family:ui-monospace,Menlo,monospace" font-size="20" fill="#8a8f99">/ 24 AI-ready</text>
+        </svg>
+        <div class="prio" id="prio">
+          <div class="d">İlk 3 öncelik</div>
+          <div><span class="p">1</span> CLAUDE.md'de komut ve harita yok</div>
+          <div><span class="p">2</span> Agent için tek komutluk test yok</div>
+          <div><span class="p">3</span> Kararlar ADR'de değil, sohbette</div>
+          <div class="g" style="margin-top:10px">→ .sensei/audit.md</div>
+        </div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 7. coach -->
+  <section class="scene" id="s7"><div class="center" style="display:flex;flex-direction:column;align-items:center">
+    <div class="step-no">04 · GELİŞİM</div>
+    <div class="note" id="note" style="text-align:left"></div>
+    <div class="tracks" id="tracks">
+      <div class="track"><b>A</b><span>Context engineering</span><div class="lv"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+      <div class="track"><b>B</b><span>Verification</span><div class="lv"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+      <div class="track"><b>C</b><span>Delegation</span><div class="lv"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div></div>
+      <div class="track"><b>D</b><span>Extending</span><div class="lv"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+      <div class="track"><b>E</b><span>AI product building</span><div class="lv"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+      <div class="track"><b>F</b><span>Craft</span><div class="lv"><i class="on"></i><i></i><i></i><i></i></div></div>
+    </div>
+  </div></section>
+
+  <!-- 8. cta -->
+  <section class="scene" id="s8"><div class="center">
+    <div class="logo" style="font-size:170px;letter-spacing:-6px">sensei<span class="dot">.</span></div>
+    <div class="mid reveal" data-at="0.4" style="margin:24px 0 40px">Varsayılan olarak sessiz.<br>Gerektiğinde net.</div>
+    <div><div class="cmd" data-at="1.2"><span class="p">/plugin</span> marketplace add ridvanc/sensei</div></div>
+    <div><div class="cmd" data-at="1.8"><span class="p">/plugin</span> install sensei@sensei-marketplace</div></div>
+    <div class="url" id="url">github.com/ridvanc/sensei · MIT</div>
+  </div></section>
+
+</div>
+
+<script>
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// Reveal: fade + slide up, starting at data-at seconds into the scene.
+function reveals(scene, lt) {
+  scene.querySelectorAll('[data-at]').forEach(el => {
+    const p = ease((lt - parseFloat(el.dataset.at)) / 0.6);
+    el.style.opacity = p;
+    el.style.transform = `translateY(${(1 - p) * 30}px)`;
+  });
+}
+
+// Terminal: lines appear at time `t`; typed lines type at `cps` chars/sec.
+function term(el, lines, lt) {
+  let html = '', cursorDone = false;
+  for (const ln of lines) {
+    if (lt < ln.t) break;
+    if (ln.type) {
+      const n = Math.floor((lt - ln.t) * (ln.cps || 30));
+      const done = n >= ln.text.length;
+      html += `<span class="p">› </span><span class="w">${esc(ln.text.slice(0, n))}</span>`;
+      if (!done) { html += '<span class="cursor"></span>'; cursorDone = true; html += '\n'; break; }
+      html += '\n';
+    } else {
+      html += `<span class="${ln.c || 'w'}">${esc(ln.text)}</span>\n`;
+    }
+  }
+  el.innerHTML = html;
+}
+
+const $ = id => document.getElementById(id);
+
+const T4 = [
+  { t: 0.4, type: true, text: '/sensei:brief partner field mapping screen', cps: 32 },
+  { t: 2.2, text: '' },
+  { t: 2.3, text: '? Bu ekranı kim açıyor?', c: 'b' },
+  { t: 2.7, text: '  Partner entegrasyon sorumlusu, haftada bir', c: 'w' },
+  { t: 3.3, text: '? Hangi soruyla geliyor?', c: 'b' },
+  { t: 3.7, text: '  "Bu partner canlıya hazır mı?"', c: 'w' },
+  { t: 4.3, text: '? Bitmiş hali neye benziyor?', c: 'b' },
+  { t: 4.7, text: '  Zorunlu alanlar eşlenmiş,\n  eksikler adıyla', c: 'w' },
+  { t: 5.4, text: '' },
+  { t: 5.5, text: '✓ Brief kaydedildi\n  .sensei/briefs/field-mapping.md', c: 'g' },
+  { t: 6.1, text: '  İsteğin veriyi tarif ediyordu.', c: 'd' },
+  { t: 6.5, text: '  Brief kullanıcının işini tarif ediyor.', c: 'p' },
+];
+const T5 = [
+  { t: 0.4, type: true, text: '/sensei:polish src/pages/Mapping', cps: 32 },
+  { t: 1.7, text: 'Kullanıcısının gözüyle bakılıyor…', c: 'd' },
+];
+const T6 = [
+  { t: 0.4, type: true, text: '/sensei:audit', cps: 26 },
+  { t: 1.1, text: '⠿ repo-auditor     ⠿ readiness-scorer', c: 'd' },
+];
+
+// Scene timeline (seconds).
+const scenes = [
+  { id: 's1', a: 0,    b: 5.2 },
+  { id: 's2', a: 5.2,  b: 9.6 },
+  { id: 's3', a: 9.6,  b: 13.4, f(lt) {
+      const p = ease(lt / 0.9);
+      $('logo').style.transform = `scale(${0.92 + 0.08 * p})`;
+      $('logo').style.opacity = p;
+      $('brush').style.transform = `scaleX(${ease((lt - 0.5) / 0.7)})`;
+  } },
+  { id: 's4', a: 13.4, b: 21.6, f(lt) { term($('t4'), T4, lt); } },
+  { id: 's5', a: 21.6, b: 29.6, f(lt) {
+      term($('t5'), T5, lt);
+      const s = $('score');
+      s.style.opacity = ease((lt - 2.2) / 0.5);
+      const p = ease((lt - 3.2) / 2.2);
+      const v = 9 + (17 - 9) * p;
+      $('scoreN').textContent = Math.round(v);
+      $('scoreBar').style.width = (v / 20 * 100) + '%';
+      [...$('rows').children].forEach((r, i) => { r.style.opacity = ease((lt - 3.4 - i * 0.32) / 0.35); });
+  } },
+  { id: 's6', a: 29.6, b: 36.0, f(lt) {
+      term($('t6'), T6, lt);
+      $('auditCard').style.opacity = ease((lt - 1.6) / 0.5);
+      const p = ease((lt - 2.0) / 1.6);
+      const v = 14 * p;
+      $('ringN').textContent = Math.round(v);
+      $('ring').setAttribute('stroke-dashoffset', 659.7 * (1 - v / 24));
+      [...$('prio').children].forEach((r, i) => { r.style.opacity = ease((lt - 2.4 - i * 0.45) / 0.4); });
+  } },
+  { id: 's7', a: 36.0, b: 42.4, f(lt) {
+      const full = 'sensei › Bu ekran iki şemayı yan yana gösteriyor. Kullanıcı hazır olup olmadığını bilmek istiyor; /sensei:polish bunu "ne eksik" satırı olan bir önizlemeye çevirebilir.';
+      const n = Math.floor(clamp((lt - 0.3) * 70, 0, full.length));
+      const txt = full.slice(0, n);
+      const head = txt.slice(0, 8), rest = txt.slice(8);
+      $('note').innerHTML = `<span class="acc">${esc(head)}</span>${esc(rest)}`;
+      [...$('tracks').children].forEach((r, i) => {
+        const p = ease((lt - 2.9 - i * 0.18) / 0.45);
+        r.style.opacity = p; r.style.transform = `translateY(${(1 - p) * 24}px)`;
+      });
+  } },
+  { id: 's8', a: 42.4, b: 49.0, f(lt) {
+      document.querySelectorAll('#s8 .cmd').forEach(el => {
+        const p = ease((lt - parseFloat(el.dataset.at)) / 0.5);
+        el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * 20}px)`;
+      });
+      $('url').style.opacity = ease((lt - 2.6) / 0.6);
+  } },
+];
+const DURATION = 49.0;
+const FADE = 0.45;
+
+window.render = function (t) {
+  for (const s of scenes) {
+    const el = $(s.id);
+    const isLast = s === scenes[scenes.length - 1];
+    let o = clamp((t - s.a) / FADE) * (isLast ? 1 : clamp((s.b - t) / FADE));
+    if (isLast) o *= clamp((DURATION - t) / 0.8);  // fade to black at the end
+    el.style.opacity = o;
+    el.style.display = o > 0 ? 'flex' : 'none';
+    if (o <= 0) continue;
+    const lt = t - s.a;
+    el.style.transform = `scale(${1 + 0.012 * (lt / (s.b - s.a))})`;  // slow push-in
+    reveals(el, lt);
+    if (s.f) s.f(lt);
+  }
+};
+window.DURATION = DURATION;
+
+// Live preview when opened directly in a browser.
+if (!navigator.webdriver) {
+  const t0 = performance.now();
+  (function loop() { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })();
+} else {
+  render(0);
+}
+</script>
+</body>
+</html>

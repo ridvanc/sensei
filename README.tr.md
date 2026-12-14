@@ -6,7 +6,7 @@
 
 İki geliştirici aynı AI'ı kullanıyor. Birinin ekranları sadece iş görüyor, diğerininkini insanlar kullanmayı seviyor. Fark modelde değil; brief'te, kalite çıtasında ve son rötuş turunda. sensei bu alışkanlıkları senin kendi kodun üzerinde öğretir. Mid ve senior geliştiriciler için yapıldı, temel konuları anlatmaz.
 
-- **Daha iyi iş:** kullanıcının işini tarif eden brief'ler, yaptığın işe bir craft skoru ve işi "iş görüyor" seviyesinden "kullanması keyifli" seviyesine taşıyan bir polish turu.
+- **Daha iyi iş:** kullanıcının işini tarif eden brief'ler, yaptığın işe bir craft skoru ve işi "iş görüyor" seviyesinden "kullanması keyifli" seviyesine taşıyan bir polish turu. Var olan kodda da çalışır: bug düzeltme, var olan ekrana feature ekleme, ekranı baştan düzenleme ve her PR öncesi review.
 - **Daha iyi repo:** mühendislik ve AI-readiness denetimi, ayrıca CLAUDE.md ve `.claude/` kurulumundaki bozuklukları bulan bir checkup.
 - **Daha iyi sen:** altı gelişim track'i, kanıta dayalı seviyeler ve doğru anda tek satırlık koçluk notları. Varsayılan olarak sessizdir.
 
@@ -111,6 +111,23 @@ Onayladığın düzeltmeleri uygular.
 
 Kurulum tamam. Bundan sonra sen çağırana kadar sensei çoğunlukla sessiz kalır.
 
+### Hatırlaman gereken tek komut
+
+```
+/sensei:do <ne istediğin ya da ne sorun olduğu, kendi cümlelerinle>
+```
+
+Hangi komutun uygun olduğunu bilmen gerekmez. Derdini yaz, sensei uygun akışı seçip çalıştırır. Hangi akışı neden seçtiğini de tek satırda söyler.
+
+```
+/sensei:do mapping ekranı yeni partnerda ZeroDivisionError ile patlıyor   → fix
+/sensei:do mapping ekranına toplu export butonu ekle                      → brief (değişiklik modu), sonra geliştirme
+/sensei:do mapping ekranını beğenmiyorum, fazla teknik                    → redesign
+/sensei:do getData'nın adını fetchHotels yap                              → doğrudan yapar
+```
+
+Bir işte süreci atlamak istersen "direkt yap" demen yeterli. İş bitince sensei polish ya da review gibi sıradaki adımı önerir ama sen istemeden başlatmaz. Aşağıdaki özel komutlar, doğrudan kullanmak istediğinde orada.
+
 ## 4. Günlük döngü
 
 sensei'nin asıl faydası burada. Kullanıcıya dokunan her işte kullan: bir ekran, bir akış ya da başkalarının çağırdığı bir API.
@@ -156,13 +173,74 @@ sensei sonuca, kullanıcı nasıl görecekse öyle bakar. Uygulama çalışıyor
 
 Ekran görüntülerini doğrudan prompt'a da yapıştırabilirsin. sensei somut farkları ve her farkın arkasındaki alışkanlığı açıklar: brief, iterasyon, sonucu gözle kontrol etmek ya da kalite çıtası.
 
+### Var olan kod üzerinde çalışmak
+
+Çoğu gün yeni ekran yapmazsın. Bug düzeltirsin, var olan bir ekrana bir şey eklersin ya da beğenmediğin bir ekranı yeniden düzenlersin. Her durumun kendi döngüsü var:
+
+| Durum | Döngü |
+|---|---|
+| **Bug düzeltmek** | `/sensei:fix` ──► `/sensei:review` |
+| **Var olan ekrana feature eklemek** | `/sensei:brief` (değişiklik modu) ──► geliştir ──► `/sensei:polish` (sadece değişen kısım) ──► `/sensei:review` |
+| **Bir ekranı beğenmiyorsun** | `/sensei:redesign` ──► `/sensei:review` |
+| **Çalışan bir ekranı toparlamak** | `/sensei:polish` ──► `/sensei:review` |
+
+**Bug düzeltmek**
+
+```
+/sensei:fix yeni partnerlarda toplam NaN% görünüyor
+```
+
+Issue, hata mesajı ya da stack trace de yapıştırabilirsin. sensei şunları yapar:
+1. Bug'ı önce başarısız bir testle yeniden üretir. Test kırmızı olmadan kodu değiştirmez.
+2. Kök nedeni bulur ve üç satırda açıklar: belirti, neden, neden gözden kaçtığı.
+3. En küçük düzeltmeyi yapar, araya refactor karıştırmaz.
+4. Düzeltmeyi kanıtlar: test yeşile döner, ilgili testler de geçer.
+5. Aynı hatanın kodda başka yerlerde olup olmadığını arar.
+6. Commit mesajına hazır bir özet yazar.
+
+Bir düzeltme sadece belirtiyi yamıyorsa bunu da söyler. Örneğin null kontrolünü, kötü değerin oluştuğu yere değil göründüğü yere koymak.
+
+**Var olan ekrana feature eklemek**
+
+```
+/sensei:brief mapping ekranına toplu export butonu ekle
+```
+
+`brief` ekranın zaten var olduğunu fark eder ve değişiklik moduna geçer. Önce mevcut ekranı okur; bugünkü akışı, değişiklikten sonraki akışı ve "bozulmaması gerekenler" listesini yazar. Geliştirme bitince `/sensei:polish` sadece dokunduğun kısmı puanlar ve o bölgede en fazla iki küçük "bulduğundan iyi bırak" önerisi sunar. Sen istemedikçe ekranın tamamını yeniden tasarlamaz.
+
+**Bir ekranı beğenmiyorsun**
+
+```
+/sensei:redesign src/pages/Mapping   fazla teknik, kullanıcı kayboluyor
+```
+
+sensei önce ekranın bugün yaptığı her şeyi listeler, böylece kullanıcıların alıştığı hiçbir şey kaybolmaz. Sonra kullanıcının işini yeniden kurar, yapısal sorunları teşhis eder ve wireframe olarak 2-3 farklı yön önerir. Sen birini seçersin, ekranı adım adım yeniden kurar: önce yapı, sonra durumlar, en son metinler. Sonunda önce/sonra skorunu gösterir, örneğin "6/20 → 16/20".
+
+**Her commit ya da PR öncesi**
+
+```
+/sensei:review
+```
+
+sensei bir karar verir (Ship, Ship after fixes ya da Rework) ve en fazla 10 bulgu listeler. Şunlara bakar:
+- AI'ın yazdığı kodda tipik hatalar: uydurma API'ler, geçsin diye bükülmüş testler, zaten var olan bir helper'ın kopyası;
+- etki alanı: değiştirdiğin şeyi çağıran her yer;
+- test kapsamı;
+- dokunulan arayüzün craft kalitesi.
+
+PR açıklamasını da taslak olarak yazar.
+
 ## 5. Komut referansı
 
 | Komut | Ne zaman | Argüman | Çıktı |
 |---|---|---|---|
+| `/sensei:do` | Her şey: kendi cümlelerinle anlat | serbest metin, ekran görüntüsü, hata mesajı | sensei aşağıdaki akışlardan uygun olanı seçip çalıştırır |
 | `/sensei:help` | Ne yapacağından emin değilsen | yok | Komut haritası ve önerilen tek sonraki adım |
 | `/sensei:onboard` | İlk kez, ya da profili yenilemek için | yok | `~/.claude/sensei/profile.md` |
-| `/sensei:brief` | Kullanıcıya dokunan bir şey yapmadan önce | ne yapmak istediğin | `.sensei/briefs/<tarih>-<isim>.md` |
+| `/sensei:brief` | Kullanıcıya dokunan bir şey yapmadan ya da var olan ekranı değiştirmeden önce | ne yapmak ya da değiştirmek istediğin | `.sensei/briefs/<tarih>-<isim>.md` |
+| `/sensei:fix` | Düzeltilecek bir bug varsa | bug açıklaması, issue, hata mesajı ya da stack trace | Repro testi, kök neden, düzeltme, aynı hatanın diğer yerleri, commit özeti |
+| `/sensei:redesign` | Var olan bir ekranı beğenmiyorsan | ekran (dosya, klasör, URL ya da ekran görüntüsü), istersen neyi beğenmediğin | Kaybedilmemesi gerekenler listesi, 2-3 wireframe yönü, adım adım yeniden kurulum |
+| `/sensei:review` | Commit ya da PR öncesi | isteğe bağlı base branch, commit ya da PR | Karar, bulgular, PR açıklaması |
 | `/sensei:polish` | Çalışıyor ama kaba ya da teknik duruyorsa | dosya, klasör, URL ya da ekran görüntüsü (varsayılan: commit edilmemiş değişiklikler) | Craft skoru, eksikler, onayladığın düzeltmeler |
 | `/sensei:compare` | Başka bir iş seninkinden iyi görünüyorsa | önce referans, sonra seninki: görsel, yol, URL ya da PR | Fark tablosu, arkadaki alışkanlıklar, iyileştirme planı |
 | `/sensei:audit` | Repo sağlığı için, ya da "önce neyi düzelteyim?" | isteğe bağlı yol ya da odak alanı | `.sensei/audit.md` |

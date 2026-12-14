@@ -17,6 +17,13 @@ Talk to the user in their language.
 - If a brief for this work exists in `.sensei/briefs/`, read it: its user, question and success moment define what good means.
 - Without a brief, state in one line who you assume the user is and what question they bring, and let the user correct you.
 
+### Change to an existing screen?
+
+If the target is a change to existing work (a feature added, a bug fixed), polish the **change**, not the whole screen:
+- Score only the touched parts, and check that they match the surrounding screen.
+- Add at most two "leave it better" suggestions in the touched area. Keep them small, optional and listed separately from the change.
+- If the whole screen needs rethinking, say so in one line and suggest `/sensei:redesign`. Do not start it unasked.
+
 ## 2. Look at the real thing
 
 Judge what the user sees, not what the code intends:

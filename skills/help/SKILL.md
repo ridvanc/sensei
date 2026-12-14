@@ -22,9 +22,13 @@ Show this table, translated to the user's language:
 
 | When | Command | What you get |
 |---|---|---|
+| **Anything: just describe it** | `/sensei:do <your words>` | sensei picks the right flow and runs it |
 | First time | `/sensei:onboard` | Your profile and levels, ~5 min |
-| Before building something user-facing | `/sensei:brief <idea>` | A brief that describes the user's job, not the data |
+| Before building something user-facing, or changing an existing screen | `/sensei:brief <idea>` | A brief that describes the user's job, not the data |
+| A bug to fix | `/sensei:fix <bug>` | Reproduced, root-caused, fixed, with a regression test |
+| You don't like an existing screen | `/sensei:redesign <screen>` | 2–3 directions as wireframes, rebuilt step by step |
 | It works but feels rough | `/sensei:polish [target]` | A craft score and a 1–2 round upgrade |
+| Before a commit or PR | `/sensei:review` | A verdict, findings and a PR description |
 | "Why is theirs better than mine?" | `/sensei:compare <theirs> <mine>` | Concrete gaps and the habits behind them |
 | Repo health | `/sensei:audit` | Engineering and AI-readiness report, top 3 priorities |
 | Claude setup is off | `/sensei:checkup` | Broken config, risks and stale facts in CLAUDE.md and `.claude/` |
@@ -35,10 +39,10 @@ Show this table, translated to the user's language:
 Pick exactly one, the first that applies:
 
 1. No profile: `/sensei:onboard`.
-2. Uncommitted user-facing work: `/sensei:polish`.
+2. Uncommitted changes: `/sensei:review`, plus `/sensei:polish` first if they touch UI.
 3. No audit in this repo, or an audit older than 30 days: `/sensei:audit`.
 4. Claude Code files exist but no checkup was ever run: `/sensei:checkup`.
 5. No taste file: "Next time a colleague's work looks better than yours, run `/sensei:compare` on the two."
-6. Otherwise: `/sensei:brief` before the next feature.
+6. Otherwise: "For your next task, just describe it: `/sensei:do <what you want>`."
 
 State the reason in one line.
