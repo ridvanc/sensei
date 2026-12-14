@@ -10,6 +10,22 @@
 - **Daha iyi repo:** mühendislik ve AI-readiness denetimi, ayrıca CLAUDE.md ve `.claude/` kurulumundaki bozuklukları bulan bir checkup.
 - **Daha iyi sen:** altı gelişim track'i, kanıta dayalı seviyeler ve doğru anda tek satırlık koçluk notları. Varsayılan olarak sessizdir.
 
+## Yenilikler
+
+**0.4.0**
+- `/sensei:do`: tek komut. Derdini kendi cümlelerinle yaz, sensei uygun akışı seçer.
+- Var olan kod üzerinde çalışma desteği:
+  - Bug'lar için `/sensei:fix`: önce hatayı yeniden üretir, sonra kök nedeni bulur ve regresyon testi yazar.
+  - Commit ya da PR öncesi `/sensei:review`.
+  - Beğenmediğin ekranlar için `/sensei:redesign`.
+- `brief` var olan ekranlar için değişiklik moduna geçebiliyor. `polish` sadece değiştirdiğin kısmı puanlayabiliyor.
+
+**0.3.0**: Craft track'i: `brief`, `polish`, `compare`, `help` ve `.sensei/taste.md` kalite çıtası.
+**0.2.0**: CLAUDE.md ve `.claude/` dosyaları için `checkup`.
+**0.1.0**: `onboard`, `audit` ve koç.
+
+Zaten kurduysan güncelleme adımları için [Kurulu sensei'yi güncellemek](#kurulu-senseiyi-güncellemek) bölümüne bak.
+
 ---
 
 ## İçindekiler

@@ -10,6 +10,22 @@ Two developers use the same AI. One ships screens that merely work; the other sh
 - **Better repo**: an engineering and AI-readiness audit, plus a checkup that finds what's broken in your CLAUDE.md and `.claude/` setup.
 - **Better you**: six growth tracks, levels backed by evidence, and one-line coaching notes at the right moment. Silent by default.
 
+## What's new
+
+**0.4.0**
+- `/sensei:do`: one command. Describe the problem in your own words, and sensei picks the flow.
+- Support for working on existing code:
+  - `/sensei:fix` for bugs: reproduce first, then root cause and a regression test.
+  - `/sensei:review` before a commit or PR.
+  - `/sensei:redesign` for screens you don't like.
+- `brief` has a change mode for existing screens. `polish` can score only what you changed.
+
+**0.3.0**: Craft track: `brief`, `polish`, `compare`, `help`, and the `.sensei/taste.md` quality bar.
+**0.2.0**: `checkup` for CLAUDE.md and `.claude/` files.
+**0.1.0**: `onboard`, `audit`, and the coach.
+
+Already installed? See [Update an installed sensei](#update-an-installed-sensei).
+
 ---
 
 ## Contents
