@@ -328,13 +328,27 @@ Sonra:
 
 ## 9. Güncelleme ve kaldırma
 
-Güncellemek için:
+### Kurulu sensei'yi güncellemek
 
-```
-/plugin marketplace update sensei-marketplace
+Güncelleme iki adımda yapılır: önce marketplace'i yenilersin, böylece Claude Code yeni sürümün varlığını öğrenir; sonra plugin'i güncellersin. Terminalden:
+
+```bash
+claude plugin marketplace update sensei-marketplace
 ```
 
-Güncellemeden sonra Claude Code'u yeniden başlat.
+```bash
+claude plugin update sensei@sensei-marketplace
+```
+
+Claude Code'u yeniden başlat. Sonra sürümü kontrol et:
+
+```bash
+claude plugin list
+```
+
+Aynısını Claude Code içinden de yapabilirsin: `/plugin marketplace update sensei-marketplace` çalıştır, sonra `/plugin` menüsünü aç, kurulu plugin'ler altında sensei'yi seç ve güncelle.
+
+Yerel bir klonu `--plugin-dir` ile kullanıyorsan klonun içinde `git pull` yapman yeterli. Sonra Claude Code'u yeniden başlat.
 
 Kaldırmak için:
 

@@ -314,13 +314,27 @@ Then:
 
 ## 9. Update and uninstall
 
-Update:
+### Update an installed sensei
 
-```
-/plugin marketplace update sensei-marketplace
+Updating takes two steps: first refresh the marketplace, so Claude Code learns that a new version exists, then update the plugin. From a terminal:
+
+```bash
+claude plugin marketplace update sensei-marketplace
 ```
 
-Restart Claude Code after updating.
+```bash
+claude plugin update sensei@sensei-marketplace
+```
+
+Restart Claude Code. Then check the version:
+
+```bash
+claude plugin list
+```
+
+Inside Claude Code, the same thing: run `/plugin marketplace update sensei-marketplace`, then open `/plugin`, select sensei under installed plugins and choose update.
+
+If you use `--plugin-dir` with a local clone, `git pull` in the clone is enough. Restart Claude Code afterwards.
 
 Uninstall:
 
