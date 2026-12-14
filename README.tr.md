@@ -1,8 +1,17 @@
-# sensei
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+    <img alt="sensei" src="assets/logo-light.png" width="420">
+  </picture>
+</p>
 
-**Claude Code için AI-native mühendislik koçun.**
+<p align="center"><b>Claude Code için AI-native mühendislik koçun.</b></p>
 
-[English](README.md)
+<p align="center"><a href="README.md">English</a></p>
+
+<p align="center">
+  <a href="assets/sensei-intro.mp4"><img src="assets/sensei-intro-poster.png" alt="73 saniyelik tanıtım videosunu izle (İngilizce)" width="270"></a>
+</p>
 
 İki geliştirici aynı AI'ı kullanıyor. Birinin ekranları sadece iş görüyor, diğerininkini insanlar kullanmayı seviyor. Fark modelde değil; brief'te, kalite çıtasında ve son rötuş turunda. sensei bu alışkanlıkları senin kendi kodun üzerinde öğretir. Mid ve senior geliştiriciler için yapıldı, temel konuları anlatmaz.
 

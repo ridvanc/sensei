@@ -1,8 +1,17 @@
-# sensei
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+    <img alt="sensei" src="assets/logo-light.png" width="420">
+  </picture>
+</p>
 
-**Your AI-native engineering coach for Claude Code.**
+<p align="center"><b>Your AI-native engineering coach for Claude Code.</b></p>
 
-[Türkçe](README.tr.md)
+<p align="center"><a href="README.tr.md">Türkçe</a></p>
+
+<p align="center">
+  <a href="assets/sensei-intro.mp4"><img src="assets/sensei-intro-poster.png" alt="Watch the 73-second intro video" width="270"></a>
+</p>
 
 Two developers use the same AI. One ships screens that merely work; the other ships screens people love. The difference isn't the model: it's the brief, the quality bar, and the polish pass. sensei teaches those habits on your own codebase. It is built for mid and senior developers and never explains the basics.
 
