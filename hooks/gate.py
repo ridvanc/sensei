@@ -828,6 +828,9 @@ def cmd_install_git_hooks(args):
         print("existing hooks not touched (rerun with --append to add sensei to them): "
               + ", ".join(conflicts))
         return 3
+    st = load_state(main_root(root))
+    st.setdefault("hooks_installed", int(time.time()))
+    save_state(main_root(root), st)
     print("installed in %s" % hooks_dir)
     return 0
 
@@ -1041,6 +1044,8 @@ def cmd_report(args):
         return 0
     days = int(args[args.index("--days") + 1]) if "--days" in args else 7
     since = int(time.time()) - days * 86400
+    # Commits from before the git hooks existed say nothing about the gates.
+    since = max(since, load_state(main_root(root)).get("hooks_installed", 0))
     events = read_events(root, since)
 
     def count(name):
@@ -1053,7 +1058,7 @@ def cmd_report(args):
                 kinds[k] = kinds.get(k, 0) + 1
 
     commits = {"gated": 0, "skipped": 0, "ungated": 0}
-    log = git(root, "log", "--all", "--since=%d.days" % days, "--no-merges",
+    log = git(root, "log", "--all", "--since=@%d" % since, "--no-merges",
               "--format=%x1e%h %(trailers:key=" + TRAILER + ",valueonly)")
     ungated = []
     for entry in log.split("\x1e")[1:]:
@@ -1072,6 +1077,7 @@ def cmd_report(args):
     }
     print(json.dumps({
         "days": days,
+        "since": datetime.datetime.fromtimestamp(since).isoformat(timespec="minutes"),
         "commits": commits,
         "ungated_commits": ungated[:10],
         "blocks": {"commit": count("commit_block"), "stop": count("stop_block"), "edit": count("edit_red")},
