@@ -1,0 +1,358 @@
+"""Tests for hooks/gate.py. Run: python3 -m unittest discover -s tests"""
+
+import datetime
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import warnings
+
+warnings.simplefilter("ignore", ResourceWarning)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GATE = os.path.join(HERE, "..", "hooks", "gate.py")
+sys.path.insert(0, os.path.join(HERE, "..", "hooks"))
+import gate  # noqa: E402
+
+
+def sh(cwd, *args, env=None):
+    return subprocess.run(args, cwd=cwd, env=env, check=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode()
+
+
+class Repo:
+    def __init__(self, config=None):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self.tmp.name)
+        self.home = os.path.join(self.root, ".home")
+        sh(self.root, "git", "init", "-q", "-b", "main")
+        sh(self.root, "git", "config", "user.email", "t@example.com")
+        sh(self.root, "git", "config", "user.name", "t")
+        self.write(".gitignore", ".home/\n")
+        if config is not None:
+            self.write(".sensei/config.json", json.dumps(config))
+            self.write(".sensei/.gitignore", "state/\nnow/\n")
+        self.write("src/app.py", "x = 1\n")
+        self.write("tests/test_app.py", "def test_a():\n    assert 1 == 1\n    assert 2 == 2\n")
+        sh(self.root, "git", "add", "-A")
+        sh(self.root, "git", "commit", "-q", "-m", "init")
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def env(self, extra):
+        e = {k: v for k, v in os.environ.items() if k != "SENSEI_SKIP"}
+        e.update({"SENSEI_HOME": self.home, **extra})
+        return e
+
+    def hook(self, name, payload, **env):
+        p = subprocess.run([sys.executable, GATE, name], cwd=self.root, env=self.env(env),
+                           input=json.dumps({"cwd": self.root, **payload}).encode(),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return p.returncode, p.stdout.decode(), p.stderr.decode()
+
+    def tool(self, *args, **env):
+        p = subprocess.run([sys.executable, GATE, *args], cwd=self.root, env=self.env(env),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return p.returncode, p.stdout.decode(), p.stderr.decode()
+
+    def edit(self, rel, text):
+        path = self.write(rel, text)
+        return self.hook("check-edit", {"tool_name": "Edit", "tool_input": {"file_path": path}})
+
+    def state(self):
+        return gate.load_state(self.root)
+
+
+GREEN = {"commands": {"test_fast": "test ! -f FAIL"}}
+
+
+class NoConfig(unittest.TestCase):
+    def test_all_hooks_silent(self):
+        r = Repo()
+        self.assertEqual(r.edit("src/app.py", "x = 2\n"), (0, "", ""))
+        self.assertEqual(r.hook("stop", {}), (0, "", ""))
+        self.assertEqual(r.hook("pre-bash", {"tool_input": {"command": "git commit -m x"}})[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(r.root, ".sensei")))
+
+
+class CheckEdit(unittest.TestCase):
+    def test_red_check_blocks_with_tail(self):
+        r = Repo({**GREEN, "checks": [{"glob": "*.py", "run": "echo bad {file}; exit 1"}]})
+        code, out, _ = r.edit("src/app.py", "x = 2\n")
+        self.assertEqual(code, 0)
+        msg = json.loads(out)
+        self.assertEqual(msg["decision"], "block")
+        self.assertIn("bad src/app.py", msg["reason"])
+        self.assertEqual(r.state()["touched"], ["src/app.py"])
+
+    def test_green_and_ignored_are_silent(self):
+        r = Repo({**GREEN, "checks": [{"glob": "*.py", "run": "true"}]})
+        self.assertEqual(r.edit("src/app.py", "x = 2\n")[1], "")
+        self.assertEqual(r.edit("README.md", "hi\n")[1], "")
+        self.assertEqual(r.state()["touched"], ["src/app.py"])
+
+
+class Stop(unittest.TestCase):
+    def test_no_edits_no_run(self):
+        r = Repo({"commands": {"test_fast": "touch RAN"}})
+        r.hook("stop", {})
+        self.assertFalse(os.path.exists(os.path.join(r.root, "RAN")))
+
+    def test_green_is_silent_and_recorded(self):
+        r = Repo(GREEN)
+        r.edit("src/app.py", "x = 2\n")
+        self.assertEqual(r.hook("stop", {}), (0, "", ""))
+        st = r.state()
+        self.assertEqual(st["touched"], [])
+        self.assertEqual(st["green"]["tree"], gate.fingerprint(r.root))
+
+    def test_red_blocks_twice_then_gives_up(self):
+        r = Repo(GREEN)
+        r.write("FAIL", "")
+        r.edit("src/app.py", "x = 2\n")
+        out1 = json.loads(r.hook("stop", {"stop_hook_active": False})[1])
+        out2 = json.loads(r.hook("stop", {"stop_hook_active": True})[1])
+        out3 = json.loads(r.hook("stop", {"stop_hook_active": True})[1])
+        self.assertEqual(out1["decision"], "block")
+        self.assertEqual(out2["decision"], "block")
+        self.assertNotIn("decision", out3)
+        self.assertIn("unverified", out3["systemMessage"])
+        # Next turn, same failure: no new blocks.
+        r.edit("src/app.py", "x = 3\n")
+        out4 = json.loads(r.hook("stop", {"stop_hook_active": False})[1])
+        self.assertNotIn("decision", out4)
+
+    def test_expected_red_for_this_tree_only(self):
+        r = Repo(GREEN)
+        r.write("FAIL", "")
+        r.edit("src/app.py", "x = 2\n")
+        r.tool("expect-red")
+        self.assertEqual(r.hook("stop", {})[1], "")
+        r.edit("src/app.py", "x = 3\n")
+        self.assertEqual(json.loads(r.hook("stop", {})[1])["decision"], "block")
+
+    def test_environment_problem_is_unverified_not_blocked(self):
+        r = Repo({"commands": {"test_fast": "echo 'connect ECONNREFUSED 127.0.0.1:5432'; exit 1"}})
+        r.edit("src/app.py", "x = 2\n")
+        out = json.loads(r.hook("stop", {})[1])
+        self.assertNotIn("decision", out)
+        self.assertIn("could not verify", out["systemMessage"])
+        self.assertIn("unverified", r.state())
+
+    def test_skip_env(self):
+        r = Repo(GREEN)
+        r.write("FAIL", "")
+        r.edit("src/app.py", "x = 2\n")
+        self.assertEqual(r.hook("stop", {}, SENSEI_SKIP="1")[1], "")
+
+
+class Scan(unittest.TestCase):
+    def diff(self, r):
+        sh(r.root, "git", "add", "-A")
+        return gate.staged_diff(r.root, False)
+
+    def test_assert_removed(self):
+        r = Repo(GREEN)
+        r.write("tests/test_app.py", "def test_a():\n    assert 1 == 1\n")
+        self.assertTrue(any("loses 1 assertion" in p for p in gate.scan(self.diff(r), {})))
+
+    def test_assert_rewritten_is_fine(self):
+        r = Repo(GREEN)
+        r.write("tests/test_app.py", "def test_a():\n    assert 1 == 1\n    assert 3 == 3\n")
+        self.assertEqual(gate.scan(self.diff(r), {}), [])
+
+    def test_skip_and_deleted_test(self):
+        r = Repo(GREEN)
+        r.write("web/a.spec.ts", "it.skip('x', () => {})\n")
+        os.remove(os.path.join(r.root, "tests/test_app.py"))
+        probs = gate.scan(self.diff(r), {})
+        self.assertTrue(any(".skip(" in p for p in probs), probs)
+        self.assertTrue(any("deleted" in p for p in probs), probs)
+
+    def test_silencers(self):
+        r = Repo(GREEN)
+        r.write("src/a.ts", "\n".join([
+            "const a = b as any;",
+            "const c = d as any; // upstream types miss this field",
+            "// @ts-ignore",
+            "// eslint-disable-next-line no-console -- CLI prints to stdout by design",
+            "try { x() } catch {}",
+            "",
+        ]))
+        probs = gate.scan(self.diff(r), {})
+        self.assertEqual(sum("silencer" in p for p in probs), 2, probs)
+        self.assertEqual(sum("empty catch" in p for p in probs), 1, probs)
+
+    def test_debug_and_secret(self):
+        r = Repo(GREEN)
+        r.write("src/a.ts", "console.log(x)\nconst k = 'AKIAABCDEFGHIJKLMNOP'\n")
+        probs = gate.scan(self.diff(r), {})
+        self.assertTrue(any("debug leftover" in p for p in probs))
+        secret = [p for p in probs if "secret" in p][0]
+        self.assertNotIn("AKIAABCDEFGHIJKLMNOP", secret)
+        self.assertEqual(len(gate.scan(self.diff(r), {"allow_debug": ["src/**"]})), 1)
+
+
+class CommitGate(unittest.TestCase):
+    def commit(self, r, cmd="git commit -m x", **env):
+        return r.hook("pre-bash", {"tool_input": {"command": cmd}}, **env)
+
+    def test_non_commit_ignored(self):
+        r = Repo(GREEN)
+        r.write("FAIL", "")
+        self.assertEqual(r.hook("pre-bash", {"tool_input": {"command": "git status"}})[0], 0)
+
+    def test_clean_small_commit_passes(self):
+        r = Repo(GREEN)
+        r.write("src/app.py", "x = 2\n")
+        sh(r.root, "git", "add", "-A")
+        self.assertEqual(self.commit(r)[0], 0)
+
+    def test_red_tests_block(self):
+        r = Repo(GREEN)
+        r.write("src/app.py", "x = 2\n")
+        r.write("FAIL", "")
+        sh(r.root, "git", "add", "src/app.py")
+        code, _, err = self.commit(r)
+        self.assertEqual(code, 2)
+        self.assertIn("fast tests are red", err)
+        self.assertEqual(self.commit(r, "SENSEI_SKIP=1 git commit -m x")[0], 0)
+
+    def test_add_and_commit_in_one_command(self):
+        r = Repo(GREEN)
+        r.write("src/app.py", "x = 2\n")
+        r.write("src/new.py", "console = 1\n")
+        r.write("FAIL", "")
+        code, _, err = self.commit(r, "git add -A && git commit -m x")
+        self.assertEqual(code, 2)
+        self.assertIn("fast tests are red", err)
+
+    def test_untracked_secret_seen_before_add(self):
+        r = Repo(GREEN)
+        r.write("src/keys.py", "k = 'AKIAABCDEFGHIJKLMNOP'\n")
+        code, _, err = self.commit(r, "git add . && git commit -m keys")
+        self.assertEqual(code, 2)
+        self.assertIn("possible secret", err)
+
+    def test_large_diff_needs_review(self):
+        r = Repo({**GREEN, "review_threshold_lines": 5})
+        r.write("src/app.py", "".join("x%d = %d\n" % (i, i) for i in range(10)))
+        sh(r.root, "git", "add", "-A")
+        code, _, err = self.commit(r)
+        self.assertEqual(code, 2)
+        self.assertIn("review", err)
+        self.assertEqual(r.tool("mark-review")[0], 0)
+        self.assertEqual(self.commit(r)[0], 0)
+
+    def test_shared_path_needs_review(self):
+        r = Repo({**GREEN, "shared_paths": ["src/**"]})
+        r.write("src/app.py", "x = 2\n")
+        sh(r.root, "git", "add", "-A")
+        self.assertEqual(self.commit(r)[0], 2)
+
+
+class GitHooks(unittest.TestCase):
+    def test_trailers(self):
+        r = Repo(GREEN)
+        self.assertEqual(r.tool("install-git-hooks")[0], 0)
+        r.write("src/app.py", "x = 2\n")
+        sh(r.root, "git", "add", "-A")
+        sh(r.root, "git", "commit", "-q", "-m", "change", env=r.env({}))
+        self.assertIn("Sensei-Verified: build,test", sh(r.root, "git", "log", "-1", "--format=%B"))
+
+        r.write("src/app.py", "x = 3\n")
+        r.write("FAIL", "")
+        sh(r.root, "git", "add", "src/app.py")
+        with self.assertRaises(subprocess.CalledProcessError):
+            sh(r.root, "git", "commit", "-q", "-m", "red", env=r.env({}))
+        sh(r.root, "git", "commit", "-q", "-m", "red", env=r.env({"SENSEI_SKIP": "1"}))
+        self.assertIn("Sensei-Verified: skipped", sh(r.root, "git", "log", "-1", "--format=%B"))
+
+        status = json.loads(r.tool("status")[1])
+        self.assertEqual(status["commits_30d"], {"gated": 1, "skipped": 1, "ungated": 1})
+        self.assertTrue(all(status["git_hooks"].values()))
+
+    def test_existing_hook_untouched_without_append(self):
+        r = Repo(GREEN)
+        r.write(".git/hooks/pre-commit", "#!/bin/sh\necho mine\n")
+        self.assertEqual(r.tool("install-git-hooks")[0], 3)
+        self.assertEqual(r.tool("install-git-hooks", "--append")[0], 0)
+        with open(os.path.join(r.root, ".git/hooks/pre-commit")) as f:
+            text = f.read()
+        self.assertIn("echo mine", text)
+        self.assertIn(gate.TAG, text)
+
+
+class SessionStart(unittest.TestCase):
+    def test_context(self):
+        r = Repo(GREEN)
+        r.write(".home/profile.md", "## Summary\n- Senior dev\n- Speak to them in: Turkish\n")
+        principles = "".join("- P%d\n" % i for i in range(10))
+        r.write(".sensei/taste.md", "## Principles\n" + principles)
+        r.write(".sensei/now/main.md", "# Task\nIntent: ödeme ekranı\nDone when: x\nMust not break: y\n")
+        today = datetime.date.today().isoformat()
+        r.write(".sensei/audit.md", "- Date: %s\n## Top priorities\n1. [ ] open one\n2. [x] done one\n" % today)
+        out = r.hook("session-start", {"source": "compact"})[1]
+        self.assertIn("Speak to them in: Turkish", out)
+        self.assertIn("- P9", out)
+        self.assertNotIn("- P1\n", out)
+        self.assertIn("Intent: ödeme ekranı", out)
+        self.assertIn("open one", out)
+        self.assertNotIn("done one", out)
+
+    def test_stale_audit_and_no_config(self):
+        r = Repo()
+        r.write(".sensei/audit.md", "- Date: 2020-01-01\n## Top priorities\n1. old\n")
+        self.assertEqual(r.hook("session-start", {})[1], "")
+
+    def test_clip_keeps_lines_whole(self):
+        text = "ğ" * 10 + "\n" + "ş" * 10
+        self.assertEqual(gate.clip(text, 15), "ğ" * 10)
+
+
+class Retro(unittest.TestCase):
+    def test_facts_and_journal(self):
+        r = Repo(GREEN)
+        r.tool("install-git-hooks")
+        tr = r.write(".home/t.jsonl", "\n".join(json.dumps({
+            "type": "assistant", "timestamp": "2999-01-01T00:00:00Z",
+            "message": {"id": "m%d" % (i % 2), "usage": {"input_tokens": 10, "output_tokens": 5,
+                                                          "cache_read_input_tokens": 85}}})
+            for i in range(3)) + "\n")
+        r.hook("session-start", {"transcript_path": tr})
+        r.write("FAIL", "")
+        r.edit("src/app.py", "x = 2\n")
+        r.hook("stop", {"stop_hook_active": False})
+        os.remove(os.path.join(r.root, "FAIL"))
+        r.hook("stop", {"stop_hook_active": True})
+        sh(r.root, "git", "add", "-A")
+        sh(r.root, "git", "commit", "-q", "-m", "c", env=r.env({}))
+
+        facts = json.loads(r.tool("retro")[1])
+        self.assertEqual(facts["size"], "small")
+        self.assertEqual(facts["verified"], "build,test")
+        self.assertEqual(facts["gate_events"], {"stop_block": 1})
+        self.assertEqual(facts["tokens"]["total"], 200)  # two unique messages
+        self.assertTrue(facts["clean"])
+
+        code, row, _ = r.tool("retro", "--log", "repro test first paid off", "--type", "fix")
+        self.assertEqual(code, 0)
+        with open(os.path.join(r.home, "journal.md")) as f:
+            line = f.read().strip()
+        self.assertIn("| fix | small | build,test | 200 | repro test first paid off", line)
+        self.assertEqual(json.loads(r.tool("retro")[1])["gate_events"], {})
+
+    def test_off(self):
+        r = Repo({**GREEN, "retro": "off"})
+        self.assertEqual(json.loads(r.tool("retro")[1]), {"retro": "off"})
+
+
+if __name__ == "__main__":
+    unittest.main()

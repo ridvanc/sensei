@@ -1,70 +1,86 @@
 ---
 name: do
-description: Single entry point for sensei. The user describes what they want or what is wrong in their own words; sensei decides which flow fits (fix, brief and build, redesign, polish, review, compare, audit, checkup, onboard, or just doing the task) and runs it. Use when the user runs /sensei:do followed by a free-form request.
+description: Any piece of work in your own words - bug, feature, new screen, change, refactor, audit, question. With no words, shows status and the next step.
 disable-model-invocation: true
-argument-hint: "<what you want, or what's wrong, in your own words>"
+argument-hint: "<what you want, or what's wrong>"
 ---
 
 # Do
 
-The user should not have to know which sensei command fits. They describe the problem; you pick the flow and run it.
+The user describes the work; you pick the flow and run it. The gates (edit check, tests at the end of each turn, commit scan) run on their own: do not repeat their work, and never weaken a test or add a silencer to get past one.
 
-Talk to the user in their language.
+Talk to the user in their language. `GATE` means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
 
-## 1. Read the request
+## 0. No request
 
-The request is in `$ARGUMENTS`. It may include pasted screenshots, errors, stack traces, file paths or links. If it is empty, ask in one line: "What are you working on?"
+If `$ARGUMENTS` is empty, follow `references/status.md` and stop.
 
-Look at the context before classifying:
-- `git status --short`: is there work in progress?
-- Do the files, screens or errors the request names exist?
-- Do `.sensei/taste.md` or a related brief in `.sensei/briefs/` exist?
+## 1. Look first
+
+- `GATE status`: is the repo set up, is there a task card, are there unverified changes?
+- If `setup` is false in a git repo, say once, in one line: "`/sensei:setup` turns on the gates for this repo (~5 min)." Then carry on with the request.
+- `git status --short`, and whether the files, screens or errors the request names exist.
 
 ## 2. Pick one flow
 
-Use the first row that fits:
+First row that fits:
 
 | The request is about… | Signals | Flow |
 |---|---|---|
-| Something broken | error, exception, crash, stack trace, "doesn't work", "wrong value", "should… but…" | `fix` |
-| Disliking an existing screen and wanting it different | "I don't like", "redo", "confusing", "too technical", "users get lost" | `redesign` |
-| A new screen, flow or user-facing feature | "add a screen", "new page", "build a…" | `brief`, then build |
-| Adding to or changing an existing screen or feature | "add a button/column/filter to…", "change how … works" | `brief` in change mode, then build |
-| Work that runs but feels rough | "works but ugly", "make it nicer", "more professional", "polish" | `polish` |
-| Shipping | "review", "ready to merge?", "PR", "before I commit" | `review` |
-| Two things side by side | two screenshots or artifacts, "why is theirs better" | `compare` |
-| Repo health | "what should I fix first", "code quality", "is this repo AI-ready" | `audit` |
-| Claude Code setup | CLAUDE.md, hooks, permissions, skills, MCP misbehaving | `checkup` |
-| The user themself | "set me up", "my level", "my profile" | `onboard` |
-| Anything else (a refactor, a script, a question, a small change) | | **direct**: do the task as a strong senior engineer would, with no ceremony |
+| Something broken | error, stack trace, "doesn't work", "wrong value" | `../fix/SKILL.md` |
+| A new screen or user-facing feature | "add a screen", "new page", "build a…" | `../craft/SKILL.md`, new |
+| Changing an existing screen or feature | "add a column/filter to…", "change how … works" | `../craft/SKILL.md`, change |
+| An existing screen they dislike | "I don't like", "redo", "confusing" | `../craft/SKILL.md`, redesign |
+| Works but feels rough | "make it nicer", "more professional", "polish" | `../craft/SKILL.md`, polish |
+| Two things side by side | two screenshots, "why is theirs better" | `../craft/SKILL.md`, compare |
+| Shipping | "review", "ready to merge?", "commit", "PR" | tell them to run `/sensei:ship` |
+| Repo health | "what should I fix first", "is this repo AI-ready" | `../setup/references/audit.md` |
+| Claude Code setup | CLAUDE.md, hooks, permissions, skills, MCP | `../setup/references/checkup.md` |
+| The user themself | "my profile", "my level", "coach mode" | `../setup/references/onboard.md` or `references/coach.md` |
+| Restructuring without behavior change | "refactor", "clean up", "split this" | **direct**, refactor rules below |
+| Anything else | a script, a question, a small change | **direct** |
 
-Size guard: if the request is small and obvious (fix a typo, rename a variable, change one string), use **direct**, even when a row matches. Ceremony on tiny tasks is worse than none.
+Size guard: a small, obvious change (typo, rename, one string, one condition) is **direct** even when a row matches.
 
-If two flows fit, choose the one that unblocks the other. A crash comes before a redesign. Mention the second flow as a follow-up in one line.
+If two flows fit, run the one that unblocks the other (a crash before a redesign) and name the second in one line. Ask one question with two or three options only if you cannot make a reasonable guess.
 
-If you genuinely cannot tell (for example, "the mapping screen" with nothing else), ask one question with two or three options. Do not ask when a reasonable guess is available.
+## 3. Size and task card
 
-## 3. Announce, then go
+Size is about the diff you expect, not the effort of thinking:
 
-Say which flow you chose and why, in one line, then start right away:
+- **Small**: one file, a few lines. No card, no plan.
+- **Medium**: a few files, one concern. Write the card.
+- **Large**: many files, shared code, UI, a migration. Write the card, show a short plan before editing, and work in steps of 2–3 files.
 
-> → **fix**: there is a stack trace and a clear wrong behavior. I'll reproduce it first. (Say "just do it" to skip the process.)
+The task card is `.sensei/now/<branch>.md` (slashes in the branch name become `__`). It survives `/compact` and `/clear`: the SessionStart hook loads it back. Three lines, written by you, corrected by the user if needed:
 
-If the user says "just do it", switch to **direct**.
+```
+# Task
+Intent: <what changes for whom, one line>
+Done when: <checks a reviewer can verify>
+Must not break: <behavior, data or callers to keep>
+```
 
-## 4. Run the flow
+Update it when the user changes the goal. Delete it when the work ships.
 
-Read the chosen flow's instructions and follow them fully, using the request as its arguments. They are in this plugin's `skills/<flow>/SKILL.md`, next to this skill's directory: `../fix/SKILL.md`, `../brief/SKILL.md`, `../redesign/SKILL.md`, `../polish/SKILL.md`, `../review/SKILL.md`, `../compare/SKILL.md`, `../audit/SKILL.md`, `../checkup/SKILL.md`, `../onboard/SKILL.md`.
+## 4. Announce, then go
 
-For **brief, then build**:
-1. Run the brief flow. Ask only what you cannot infer.
-2. Then build from the brief. For anything larger than a few files, show a short plan first and check it against the brief.
-3. Before calling it done, check the brief's acceptance list and states.
+One line, then start:
 
-## 5. After the work
+> → **fix**: stack trace and a clear wrong value. Reproducing it first. (Say "just do it" to skip the process.)
 
-Do not start another flow unasked. Close with at most one line naming the natural next step, for example:
+"just do it" switches to **direct**. It does not switch off the gates. If the user explicitly wants a gate skipped, prefix that command with `SENSEI_SKIP=1`; the commit is marked `skipped`.
 
-- after building: "Run `/sensei:polish` when you want a craft pass, and `/sensei:review` before committing."
-- after a fix: "`/sensei:review` before committing."
-- after polish or redesign: "`/sensei:review` before committing."
+## 5. Direct
+
+Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.
+
+Refactor rules: first make sure tests pin the current behavior of what you will move; if none do, write characterization tests and get them green before changing structure. Behavior stays the same; the gate runs the fast tests after each turn.
+
+## 6. Close
+
+Do not start another flow unasked. End with:
+
+- what changed and how it was verified, in one or two lines;
+- at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);
+- the next step, usually: "`/sensei:ship` when you are ready to commit."

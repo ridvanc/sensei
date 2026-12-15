@@ -1,0 +1,983 @@
+#!/usr/bin/env python3
+"""sensei gates.
+
+One script, many entry points:
+
+  Claude Code hooks (JSON on stdin):
+    session-start   SessionStart: profile summary, quality bar, active task card
+    check-edit      PostToolUse Edit|Write|MultiEdit: fast per-file check
+    stop            Stop: run the fast tests if files changed since the last green run
+    pre-bash        PreToolUse Bash: commit gate when the command is `git commit`
+
+  git hooks (installed by /sensei:setup):
+    git-pre-commit
+    git-prepare-msg <msg-file> [source]
+
+  Helpers used by the skills:
+    detect              guess build/test/lint commands for config.json
+    install-git-hooks   install the git hooks (--append to add to existing ones)
+    mark-review         record that the staged diff was reviewed
+    expect-red          the reproduction test is red on purpose (fix flow), for this tree only
+    status              gate state and 30-day trailer counts
+    retro               facts for the retro at the end of /sensei:ship; --log appends to the journal
+
+Gates are off unless the repo has .sensei/config.json. Green is silent.
+Python 3.8+, standard library only.
+"""
+
+import datetime
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+SKIP_ENV = "SENSEI_SKIP"
+TRAILER = "Sensei-Verified"
+MAX_LINES = 20
+MAX_BLOCKS = 2
+CONTEXT_CHARS = 1600
+TAG = "# sensei-gate"
+
+DEFAULT_IGNORE = [
+    "*.md", "*.mdx", "*.txt", "*.rst", "docs/**", "LICENSE*", ".sensei/**",
+    "*.png", "*.jpg", "*.jpeg", "*.gif", "*.svg", "*.ico", "*.webp",
+]
+
+ENV_BROKEN = re.compile(
+    r"ECONNREFUSED|Connection refused|could not connect to server|"
+    r"No connection could be made|Cannot connect to the Docker daemon|"
+    r"getaddrinfo ENOTFOUND|Name or service not known|"
+    r"A network-related or instance-specific error|"
+    r"database \"[^\"]+\" does not exist|command not found",
+    re.I,
+)
+
+
+# ---------------------------------------------------------------- basics
+
+def git(root, *args, env=None, check=False):
+    p = subprocess.run(
+        ["git", *args], cwd=root, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    out = p.stdout.decode("utf-8", "replace")
+    if check and p.returncode != 0:
+        raise RuntimeError(p.stderr.decode("utf-8", "replace").strip())
+    return out if p.returncode == 0 else ""
+
+
+def repo_root(cwd):
+    top = git(cwd or ".", "rev-parse", "--show-toplevel").strip()
+    return top or None
+
+
+def load_config(root):
+    path = os.path.join(root, ".sensei", "config.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return cfg if isinstance(cfg, dict) else None
+
+
+def state_dir(root):
+    d = os.path.join(root, ".sensei", "state")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def load_state(root):
+    try:
+        with open(os.path.join(state_dir(root), "gate.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(root, st):
+    path = os.path.join(state_dir(root), "gate.json")
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(st, f, indent=1)
+    os.replace(tmp, path)
+
+
+def bump(st, event):
+    """Count gate events for the current task; the retro reads them."""
+    ev = st.setdefault("events", {})
+    ev[event] = ev.get(event, 0) + 1
+
+
+def read_stdin_json():
+    try:
+        data = sys.stdin.read()
+        return json.loads(data) if data.strip() else {}
+    except ValueError:
+        return {}
+
+
+def skipping():
+    return os.environ.get(SKIP_ENV, "") not in ("", "0")
+
+
+def tail(text, n=MAX_LINES):
+    lines = [l.rstrip() for l in text.strip().splitlines() if l.strip()]
+    if len(lines) > n:
+        lines = ["..."] + lines[-n:]
+    return "\n".join(lines)
+
+
+def clip(text, limit):
+    """Cut at a line boundary, never inside a character."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    nl = cut.rfind("\n")
+    return cut[:nl] if nl > 0 else cut
+
+
+def matches(rel, patterns):
+    rel = rel.replace(os.sep, "/")
+    base = rel.rsplit("/", 1)[-1]
+    for p in patterns or []:
+        p = p.strip()
+        if not p:
+            continue
+        if fnmatch.fnmatch(rel, p) or ("/" not in p and fnmatch.fnmatch(base, p)):
+            return True
+        if p.endswith("/**") and (rel + "/").startswith(p[:-2]):
+            return True
+    return False
+
+
+def command_spec(spec):
+    """A command is a string or {"run": "...", "cwd": "sub/dir"}."""
+    if isinstance(spec, dict):
+        return spec.get("run") or "", spec.get("cwd") or ""
+    return (spec or ""), ""
+
+
+def run(root, spec, timeout, file=None):
+    """Run a configured command. Returns (status, output) with status green|red|env."""
+    cmd, sub = command_spec(spec)
+    if file is not None:
+        cmd = cmd.replace("{file}", shlex.quote(file))
+    try:
+        p = subprocess.run(
+            cmd, shell=True, cwd=os.path.join(root, sub),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=timeout, env={**os.environ, "CI": os.environ.get("CI", "1")},
+        )
+    except subprocess.TimeoutExpired:
+        return "env", "timed out after %ss: %s" % (timeout, cmd)
+    out = p.stdout.decode("utf-8", "replace")
+    if p.returncode == 0:
+        return "green", out
+    if p.returncode in (126, 127) or ENV_BROKEN.search(out):
+        return "env", out
+    return "red", out
+
+
+def fingerprint(root):
+    """Tree hash of the working tree, untracked files included, index untouched."""
+    gitdir = git(root, "rev-parse", "--absolute-git-dir").strip()
+    if not gitdir:
+        return ""
+    fd, tmp = tempfile.mkstemp(prefix="sensei-index-")
+    os.close(fd)
+    try:
+        idx = os.environ.get("GIT_INDEX_FILE") or os.path.join(gitdir, "index")
+        idx = idx if os.path.isabs(idx) else os.path.join(root, idx)
+        if os.path.exists(idx):
+            shutil.copy2(idx, tmp)  # keep mtime: git's racy-clean check depends on it
+        else:
+            os.remove(tmp)
+        env = {**os.environ, "GIT_INDEX_FILE": tmp}
+        git(root, "add", "-A", "--", ".", env=env)
+        return git(root, "write-tree", env=env).strip()
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def fast_test(cfg):
+    cmds = cfg.get("commands") or {}
+    for key in ("test_fast", "test", "build"):
+        if cmds.get(key):
+            return key, cmds[key]
+    return None, None
+
+
+def timeout_for(cfg, key, default):
+    return int((cfg.get("timeouts") or {}).get(key, default))
+
+
+def verify(root, cfg, st):
+    """Run the fast test unless the current tree is already green.
+    Returns (status, detail); status green|red|env|none."""
+    key, spec = fast_test(cfg)
+    if not spec:
+        return "none", ""
+    tree = fingerprint(root)
+    green = st.get("green") or {}
+    if tree and green.get("tree") == tree:
+        return "green", ""
+    status, out = run(root, spec, timeout_for(cfg, "test_fast", 600))
+    now = int(time.time())
+    if status == "green":
+        st["green"] = {"tree": tree, "ts": now, "what": ["build", "test"] if key != "build" else ["build"]}
+        st["touched"] = []
+        st.pop("unverified", None)
+        st.pop("accepted_red", None)
+        st.pop("expected_red", None)
+    elif status == "env":
+        st["unverified"] = {"tree": tree, "ts": now, "reason": tail(out, 3)}
+    return status, tail(out)
+
+
+# ---------------------------------------------------------------- session-start
+
+def section(path, name):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    out, on = [], False
+    for line in lines:
+        if line.startswith("## "):
+            on = line.strip() == "## " + name
+            continue
+        if on and line.strip():
+            out.append(line)
+    return out
+
+
+def branch_card(root):
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() or "HEAD"
+    name = re.sub(r"[^A-Za-z0-9._-]+", "__", branch) + ".md"
+    return os.path.join(root, ".sensei", "now", name), branch
+
+
+def audit_priorities(path):
+    """Open priorities from an audit younger than 30 days."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return []
+    m = re.search(r"^- Date:\s*(\d{4}-\d{2}-\d{2})", text, re.M)
+    if not m:
+        return []
+    try:
+        age = (datetime.date.today() - datetime.date.fromisoformat(m.group(1))).days
+    except ValueError:
+        return []
+    if age > 30:
+        return []
+    items = section(path, "Top priorities")
+    return [i for i in items if not re.search(r"\[x\]|\(resolved", i, re.I)][:3]
+
+
+def cmd_session_start(inp):
+    home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+    root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
+    cfg = load_config(root) if root else None
+    out = []
+
+    summary = section(os.path.join(home, "profile.md"), "Summary")[:5]
+    if summary:
+        out.append("[sensei] Developer (senior peer; never explain basics):")
+        out.extend(summary)
+
+    if cfg:
+        out.append(
+            "[sensei] Gates are on in this repo: edits get a fast check, a turn with changes ends "
+            "with the fast tests, commits are scanned. Never weaken a test or add a silencer to pass "
+            "one. Only if the user explicitly says to skip, prefix the command with SENSEI_SKIP=1."
+        )
+        taste = section(os.path.join(root, ".sensei", "taste.md"), "Principles")
+        if taste:
+            out.append("Quality bar (.sensei/taste.md), for user-facing work:")
+            out.extend(taste[-8:])
+        if inp.get("transcript_path"):
+            st = load_state(root)
+            st["transcript"] = inp["transcript_path"]
+            save_state(root, st)
+        card, branch = branch_card(root)
+        if os.path.isfile(card):
+            with open(card, encoding="utf-8") as f:
+                body = [l for l in f.read().splitlines() if l.strip() and not l.startswith("#")]
+            out.append("Active task card (.sensei/now/, branch %s):" % branch)
+            out.extend(body[:6])
+        prio = audit_priorities(os.path.join(root, ".sensei", "audit.md"))
+        if prio:
+            out.append("Open audit priorities:")
+            out.extend(prio)
+
+    if out:
+        print(clip("\n".join(out), CONTEXT_CHARS))
+    return 0
+
+
+# ---------------------------------------------------------------- check-edit
+
+def cmd_check_edit(inp):
+    if skipping():
+        return 0
+    path = (inp.get("tool_input") or {}).get("file_path") or ""
+    root = repo_root(os.path.dirname(path) if path else inp.get("cwd"))
+    cfg = load_config(root) if root else None
+    if not cfg or not path:
+        return 0
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
+    if rel.startswith(".."):
+        return 0
+    rel = rel.replace(os.sep, "/")
+    if matches(rel, cfg.get("ignore", DEFAULT_IGNORE)):
+        return 0
+
+    st = load_state(root)
+    touched = st.setdefault("touched", [])
+    st.setdefault("task_start", int(time.time()))
+    if rel not in touched:
+        touched.append(rel)
+    save_state(root, st)
+
+    for chk in cfg.get("checks") or []:
+        globs = chk.get("glob", "")
+        globs = globs.split(",") if isinstance(globs, str) else globs
+        if not matches(rel, globs):
+            continue
+        status, out = run(root, chk, timeout_for(cfg, "check", 60), file=rel)
+        if status == "red":
+            bump(st, "edit_red")
+            save_state(root, st)
+            cmd, _ = command_spec(chk)
+            print(json.dumps({
+                "decision": "block",
+                "reason": "sensei check failed for %s (%s):\n%s" % (rel, cmd, tail(out)),
+            }))
+            return 0
+    return 0
+
+
+# ---------------------------------------------------------------- stop
+
+def red_signature(out):
+    """Same failure as last time? Timings and counts are ignored."""
+    return hashlib.sha256(re.sub(r"\d+", "", out).encode()).hexdigest()[:12]
+
+
+def cmd_stop(inp):
+    root = repo_root(inp.get("cwd"))
+    cfg = load_config(root) if root else None
+    if not cfg or skipping() or (cfg.get("gates") or {}).get("stop") is False:
+        return 0
+    st = load_state(root)
+    if not st.get("touched"):
+        return 0
+    if not inp.get("stop_hook_active"):
+        st["blocks"] = 0
+
+    status, detail = verify(root, cfg, st)
+    msg = None
+    if status == "red":
+        sig = red_signature(detail)
+        if st.get("expected_red") and st["expected_red"] == fingerprint(root):
+            msg = None  # a reproduction test, red on purpose (fix flow)
+        elif st.get("blocks", 0) >= MAX_BLOCKS or sig == st.get("accepted_red"):
+            st["unverified"] = {"tree": fingerprint(root), "ts": int(time.time()), "reason": "tests red"}
+            st["accepted_red"] = sig
+            bump(st, "unverified")
+            msg = {"systemMessage": "sensei: fast tests are still red; this change is unverified."}
+        else:
+            st["blocks"] = st.get("blocks", 0) + 1
+            bump(st, "stop_block")
+            _, spec = fast_test(cfg)
+            msg = {
+                "decision": "block",
+                "reason": "sensei: `%s` is red after your changes. Fix the cause (do not weaken "
+                          "or skip tests), or tell the user why it cannot pass.\n%s"
+                          % (command_spec(spec)[0], detail),
+            }
+    elif status == "env":
+        bump(st, "unverified")
+        msg = {"systemMessage": "sensei: could not verify (environment): " + clip(detail, 300)}
+    save_state(root, st)
+    if msg:
+        print(json.dumps(msg))
+    return 0
+
+
+# ---------------------------------------------------------------- commit gate
+
+GIT_COMMIT = re.compile(r"(^|[;&|(\s])git(\s+-[cC]\s+\S+)*\s+commit\b")
+TEST_PATH = re.compile(
+    r"(^|/)(tests?|__tests__|specs?|e2e)/|[._-](test|spec)s?\.[A-Za-z]+$|"
+    r"Tests?\.cs$|_test\.(go|py|rb)$|(^|/)test_[^/]+\.py$|\.Tests?/"
+)
+ASSERT = re.compile(
+    r"\bAssert\.|\bassert\b|\bexpect\(|\.Should\(|\.should\b|\bassert[A-Z]\w*\(|\brequire\.\w+\(|\bt\.(Error|Fatal)"
+)
+SKIP_ADDED = re.compile(
+    r"\.(skip|only)\(|\b(xit|xdescribe|xtest|fit|fdescribe)\(|\[Ignore\b|Skip\s*=\s*\"|"
+    r"@Disabled\b|@pytest\.mark\.(skip|xfail)|\bt\.Skip\(|\bpytest\.skip\("
+)
+SILENCER = re.compile(
+    r"@ts-ignore|@ts-nocheck|@ts-expect-error|\bas any\b|eslint-disable|#pragma warning disable|"
+    r"\bnull!|# type: ignore|# noqa|@SuppressWarnings|SuppressMessage\("
+)
+EMPTY_CATCH = re.compile(r"\bcatch\b[^{]*\{\s*\}|\bexcept\b[^:]*:\s*pass\b")
+CATCH_OPEN = re.compile(r"\bcatch\b[^{]*\{\s*$")
+DEBUG = re.compile(r"\bconsole\.(log|debug)\(|^\s*debugger;?|\bDebug\.WriteLine\(|\bDebugger\.Break\(|\bbinding\.pry\b")
+SECRETS = [
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\b(sk|rk)-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"(?i)(api[_-]?key|secret|passw(or)?d|token)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9/+_\-]{16,}[\"']"),
+]
+SNAPSHOT = re.compile(r"\.snap$|__snapshots__/|\.verified\.\w+$")
+COMMENT_LINE = re.compile(r"^\s*(//|#|/\*|\*|--)")
+
+
+def has_reason(line, m, prev):
+    if "sensei-allow" in line:
+        return True
+    after = line[m.end():]
+    words = re.findall(r"[A-Za-zÀ-ɏ]{2,}", re.sub(r"[\w@/-]*(-|/)[\w@/-]*", " ", after))
+    if len(words) >= 3:
+        return True
+    return bool(prev and COMMENT_LINE.match(prev) and not SILENCER.search(prev)
+                and len(re.findall(r"\w{2,}", prev)) >= 3)
+
+
+def parse_diff(diff):
+    """Yield (path, deleted, added_lines, removed_lines) per file from a -U0 diff."""
+    files = []
+    cur = None
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            cur = {"path": "", "deleted": False, "added": [], "removed": []}
+            files.append(cur)
+            m = re.match(r"diff --git a/(.*) b/(.*)$", line)
+            if m:
+                cur["path"] = m.group(2)
+        elif cur is None:
+            continue
+        elif line.startswith("deleted file mode"):
+            cur["deleted"] = True
+        elif line.startswith("+++ b/"):
+            cur["path"] = line[6:]
+        elif line.startswith("--- a/") and cur["deleted"]:
+            cur["path"] = line[6:]
+        elif line.startswith("+") and not line.startswith("+++"):
+            cur["added"].append(line[1:])
+        elif line.startswith("-") and not line.startswith("---"):
+            cur["removed"].append(line[1:])
+    return files
+
+
+def scan(diff, cfg):
+    problems = []
+    files = parse_diff(diff)
+    allow_debug = cfg.get("allow_debug", [])
+    snaps = 0
+    for f in files:
+        path = f["path"]
+        is_test = bool(TEST_PATH.search(path))
+        if SNAPSHOT.search(path):
+            snaps += 1
+            continue
+        if is_test and f["deleted"]:
+            problems.append("test weakened: test file deleted: %s" % path)
+            continue
+        if is_test:
+            rem = sum(1 for l in f["removed"] if ASSERT.search(l))
+            add = sum(1 for l in f["added"] if ASSERT.search(l))
+            if rem > add:
+                problems.append("test weakened: %s loses %d assertion(s)" % (path, rem - add))
+        prev = ""
+        for i, line in enumerate(f["added"]):
+            if is_test:
+                m = SKIP_ADDED.search(line)
+                if m and "sensei-allow" not in line:
+                    problems.append("test weakened: %s adds `%s`" % (path, m.group(0).strip()))
+            m = SILENCER.search(line)
+            if m and not has_reason(line, m, prev):
+                problems.append("silencer without a reason comment: %s: `%s`" % (path, line.strip()[:80]))
+            nxt = f["added"][i + 1] if i + 1 < len(f["added"]) else ""
+            if (EMPTY_CATCH.search(line) or (CATCH_OPEN.search(line) and nxt.strip() == "}")) \
+                    and "sensei-allow" not in line:
+                problems.append("empty catch: %s: `%s`" % (path, line.strip()[:80]))
+            if not is_test and DEBUG.search(line) and "sensei-allow" not in line \
+                    and not matches(path, allow_debug):
+                problems.append("debug leftover: %s: `%s`" % (path, line.strip()[:80]))
+            for rx in SECRETS:
+                s = rx.search(line)
+                if s:
+                    v = s.group(0)
+                    problems.append("possible secret: %s: %s...%s" % (path, v[:4], v[-2:]))
+                    break
+            prev = line
+    if snaps > 3:
+        problems.append("test weakened: %d snapshot files updated at once" % snaps)
+    return problems
+
+
+def staged_diff(root, all_tracked, context=False):
+    ctx = [] if context else ["-U0"]
+    if all_tracked:
+        # Working tree against HEAD, untracked files included (intent-to-add on a temp index).
+        fd, tmp = tempfile.mkstemp(prefix="sensei-index-")
+        os.close(fd)
+        try:
+            gitdir = git(root, "rev-parse", "--absolute-git-dir").strip()
+            idx = os.path.join(gitdir, "index")
+            if os.path.exists(idx):
+                shutil.copy2(idx, tmp)  # keep mtime: git's racy-clean check depends on it
+            else:
+                os.remove(tmp)
+            env = {**os.environ, "GIT_INDEX_FILE": tmp}
+            git(root, "add", "-A", "--", ".", env=env)
+            return git(root, "diff", "--cached", "HEAD", "--no-color", "--no-ext-diff", *ctx, env=env)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    return git(root, "diff", "--cached", "--no-color", "--no-ext-diff", *ctx)
+
+
+def diff_hash(root, all_tracked=False):
+    return hashlib.sha256(staged_diff(root, all_tracked, context=True).encode()).hexdigest()[:16]
+
+
+def diff_size(root, all_tracked, cfg):
+    total, paths = 0, []
+    for f in parse_diff(staged_diff(root, all_tracked)):
+        p = f["path"]
+        paths.append(p)
+        if SNAPSHOT.search(p) or re.search(r"lock(\.json|\.yaml)?$|\.lock$", p):
+            continue
+        total += len(f["added"]) + len(f["removed"])
+    return total, paths
+
+
+def reviewed(root, all_tracked=False):
+    return os.path.isfile(os.path.join(state_dir(root), "reviews", diff_hash(root, all_tracked)))
+
+
+def commit_problems(root, cfg, all_tracked=False):
+    diff = staged_diff(root, all_tracked)
+    if not diff.strip():
+        return []
+    problems = scan(diff, cfg)
+
+    st = load_state(root)
+    status, detail = verify(root, cfg, st)
+    save_state(root, st)
+    if status == "red":
+        problems.append("fast tests are red:\n" + detail)
+    elif status == "env":
+        problems.append("cannot verify, environment problem:\n" + tail(detail, 5))
+
+    size, paths = diff_size(root, all_tracked, cfg)
+    limit = int(cfg.get("review_threshold_lines", 150))
+    shared = [p for p in paths if matches(p, cfg.get("shared_paths", []))]
+    if (size > limit or shared) and not reviewed(root, all_tracked):
+        why = "%d changed lines" % size if size > limit else "shared code (%s)" % shared[0]
+        problems.append("%s need a review first: run /sensei:ship, or review and then "
+                        "`python3 <sensei>/hooks/gate.py mark-review`" % why)
+    return problems
+
+
+def report(problems):
+    head = "sensei commit gate: %d problem(s)." % len(problems)
+    body = "\n".join("- " + p for p in problems)
+    foot = ("Fix them. A justified silencer needs a reason comment on the same line. "
+            "Skip only if the user explicitly asks: SENSEI_SKIP=1 git commit ...")
+    return clip("\n".join([head, tail(body, MAX_LINES), foot]), 2500)
+
+
+def cmd_pre_bash(inp):
+    command = (inp.get("tool_input") or {}).get("command") or ""
+    if "commit" not in command or not GIT_COMMIT.search(command):
+        return 0
+    if skipping() or re.search(r"\b%s=1\b" % SKIP_ENV, command):
+        return 0
+    root = repo_root(inp.get("cwd"))
+    cfg = load_config(root) if root else None
+    if not cfg or (cfg.get("gates") or {}).get("commit") is False:
+        return 0
+    # `git add … && git commit` stages after this hook runs: judge the whole working tree then.
+    all_tracked = bool(re.search(r"\scommit\b.*\s(-a|--all|-[A-Za-z]*a[A-Za-z]*)\b", command)
+                       or re.search(r"\bgit\s+(add|stage)\b", command)
+                       or not staged_diff(root, False).strip())
+    problems = commit_problems(root, cfg, all_tracked)
+    if problems:
+        st = load_state(root)
+        bump(st, "commit_block")
+        save_state(root, st)
+        sys.stderr.write(report(problems) + "\n")
+        return 2
+    return 0
+
+
+def cmd_git_pre_commit(_args):
+    if skipping():
+        return 0
+    root = repo_root(".")
+    cfg = load_config(root) if root else None
+    if not cfg or (cfg.get("gates") or {}).get("commit") is False:
+        return 0
+    problems = commit_problems(root, cfg)
+    if problems:
+        sys.stderr.write(report(problems) + "\n")
+        return 1
+    return 0
+
+
+def cmd_git_prepare_msg(args):
+    if not args:
+        return 0
+    msg_file, source = args[0], (args[1] if len(args) > 1 else "")
+    if source == "merge":
+        return 0
+    root = repo_root(".")
+    if not root or not load_config(root):
+        return 0
+    if skipping():
+        value = "skipped"
+    else:
+        st = load_state(root)
+        green = st.get("green") or {}
+        if not green.get("tree") or green.get("tree") != fingerprint(root):
+            return 0
+        parts = list(green.get("what") or [])
+        if reviewed(root):
+            parts.append("review")
+        value = ",".join(parts) or "scan"
+    git(root, "interpret-trailers", "--in-place", "--if-exists", "replace",
+        "--trailer", "%s: %s" % (TRAILER, value), msg_file)
+    return 0
+
+
+# ---------------------------------------------------------------- helpers
+
+def cmd_mark_review(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    all_tracked = "--all" in args
+    if not staged_diff(root, all_tracked).strip():
+        print("nothing staged to mark", file=sys.stderr)
+        return 1
+    h = diff_hash(root, all_tracked)
+    d = os.path.join(state_dir(root), "reviews")
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, h), "w").close()
+    print("review recorded for diff %s" % h)
+    return 0
+
+
+def cmd_expect_red(_args):
+    """The fix flow's reproduction test is red on purpose: do not block this exact tree."""
+    root = repo_root(".")
+    if not root or not load_config(root):
+        return 0
+    st = load_state(root)
+    st["expected_red"] = fingerprint(root)
+    save_state(root, st)
+    print("red expected for the current tree; any further edit ends it")
+    return 0
+
+
+def cmd_status(_args):
+    root = repo_root(".")
+    if not root:
+        print(json.dumps({"repo": False}))
+        return 0
+    cfg = load_config(root)
+    st = load_state(root) if cfg else {}
+    card, branch = branch_card(root)
+    hooks_dir = git(root, "rev-parse", "--git-path", "hooks").strip()
+    hooks_dir = os.path.join(root, hooks_dir) if hooks_dir and not os.path.isabs(hooks_dir) else hooks_dir
+
+    def ours(name):
+        try:
+            with open(os.path.join(hooks_dir, name), encoding="utf-8") as f:
+                return TAG in f.read()
+        except OSError:
+            return False
+
+    counts = {"gated": 0, "skipped": 0, "ungated": 0}
+    log = git(root, "log", "--since=30.days", "--no-merges",
+              "--format=%x1e%(trailers:key=" + TRAILER + ",valueonly)")
+    for entry in log.split("\x1e")[1:]:
+        v = entry.strip()
+        counts["skipped" if v == "skipped" else "gated" if v else "ungated"] += 1
+
+    green = st.get("green") or {}
+    print(json.dumps({
+        "repo": True,
+        "setup": bool(cfg),
+        "branch": branch,
+        "task_card": os.path.relpath(card, root) if os.path.isfile(card) else None,
+        "unverified_files": st.get("touched", []),
+        "last_green": datetime.datetime.fromtimestamp(green["ts"]).isoformat(timespec="minutes")
+        if green.get("ts") else None,
+        "unverified": (st.get("unverified") or {}).get("reason"),
+        "git_hooks": {n: ours(n) for n in ("pre-commit", "prepare-commit-msg")},
+        "commits_30d": counts,
+    }, indent=1))
+    return 0
+
+
+def cmd_install_git_hooks(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    hooks_dir = git(root, "rev-parse", "--git-path", "hooks").strip()
+    hooks_dir = hooks_dir if os.path.isabs(hooks_dir) else os.path.join(root, hooks_dir)
+    os.makedirs(hooks_dir, exist_ok=True)
+    me = os.path.realpath(__file__)
+    find = ('g=%s; [ -f "$g" ] || g=$(ls -d "$HOME"/.claude/plugins/cache/*/sensei/*/hooks/gate.py '
+            '2>/dev/null | sort -V | tail -n1)' % shlex.quote(me))
+    bodies = {
+        "pre-commit": '%s\n[ -n "$g" ] && { python3 "$g" git-pre-commit || exit 1; }\n' % find,
+        "prepare-commit-msg": '%s\n[ -n "$g" ] && python3 "$g" git-prepare-msg "$@"\n' % find,
+    }
+    conflicts = []
+    for name, body in bodies.items():
+        path = os.path.join(hooks_dir, name)
+        block = "%s start\n%s%s end\n" % (TAG, body, TAG)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                old = f.read()
+            if TAG in old:
+                new = re.sub(r"%s start\n.*?%s end\n" % (TAG, TAG), lambda _: block, old, flags=re.S)
+            elif "--append" in args:
+                new = old.rstrip("\n") + "\n\n" + block
+            else:
+                conflicts.append(path)
+                continue
+        else:
+            new = "#!/bin/sh\n" + block
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(new)
+        os.chmod(path, 0o755)
+    if conflicts:
+        print("existing hooks not touched (rerun with --append to add sensei to them): "
+              + ", ".join(conflicts))
+        return 3
+    print("installed in %s" % hooks_dir)
+    return 0
+
+
+def cmd_detect(_args):
+    """Best guess of repo commands. The setup skill confirms them with the user."""
+    root = repo_root(".") or os.getcwd()
+    found = {"stack": [], "commands": {}, "checks": [], "notes": []}
+    ls = set(git(root, "ls-files").splitlines())
+
+    def has(pattern):
+        return [p for p in ls if fnmatch.fnmatch(p, pattern)]
+
+    pkgs = sorted(has("package.json") + has("*/package.json") + has("*/*/package.json"))
+    pkgs = [p for p in pkgs if "node_modules" not in p]
+    for pkg in pkgs[:6]:
+        try:
+            with open(os.path.join(root, pkg), encoding="utf-8") as f:
+                scripts = (json.load(f).get("scripts") or {})
+        except (OSError, ValueError):
+            continue
+        sub = os.path.dirname(pkg)
+        pm = "pnpm" if os.path.exists(os.path.join(root, sub, "pnpm-lock.yaml")) else \
+            "yarn" if os.path.exists(os.path.join(root, sub, "yarn.lock")) else "npm"
+        found["stack"].append("node:%s" % (sub or "."))
+        found["notes"].append("%s scripts: %s" % (pkg, ", ".join(sorted(scripts))))
+        prefix = "web_" if sub else ""
+        for key, names in (("test", ["test:unit", "test"]), ("lint", ["lint"]),
+                           ("build", ["typecheck", "build"]), ("dev", ["dev", "start"])):
+            for n in names:
+                if n in scripts:
+                    spec = "%s run %s" % (pm, n) if not (pm == "npm" and n == "test") else "npm test"
+                    found["commands"].setdefault(prefix + key, {"run": spec, "cwd": sub} if sub else spec)
+                    break
+        if has(os.path.join(sub, "tsconfig*.json") if sub else "tsconfig*.json"):
+            found["checks"].append({"glob": "*.ts,*.tsx", "run": "npx --no-install eslint {file}", "cwd": ""})
+
+    slns = has("*.sln") + has("*.slnx") + has("*/*.sln")
+    if slns or has("*.csproj") or has("*/*.csproj") or has("*/*/*.csproj"):
+        target = slns[0] if slns else ""
+        found["stack"].append(".net")
+        found["commands"].setdefault("build", ("dotnet build %s" % target).strip())
+        found["commands"].setdefault("test", ("dotnet test %s" % target).strip())
+        found["checks"].append({"glob": "*.cs", "run": "dotnet format whitespace %s --verify-no-changes --include {file}" % target})
+    if "pyproject.toml" in ls or "setup.py" in ls:
+        found["stack"].append("python")
+        found["commands"].setdefault("test", "python3 -m pytest -q")
+        found["checks"].append({"glob": "*.py", "run": "python3 -m py_compile {file}"})
+    if "go.mod" in ls:
+        found["stack"].append("go")
+        found["commands"].setdefault("test", "go test ./...")
+        found["checks"].append({"glob": "*.go", "run": "gofmt -l {file} | (! grep .)"})
+    if "Cargo.toml" in ls:
+        found["stack"].append("rust")
+        found["commands"].setdefault("test", "cargo test")
+    if "Makefile" in ls:
+        found["notes"].append("Makefile present; check its targets")
+    print(json.dumps(found, indent=1))
+    return 0
+
+
+def tokens_since(transcript, since):
+    """Sum model usage in the transcript after `since` (epoch seconds)."""
+    tot = {"input": 0, "cache_read": 0, "cache_write": 0, "output": 0}
+    seen = set()
+    try:
+        f = open(transcript, encoding="utf-8")
+    except (OSError, TypeError):
+        return None
+    with f:
+        for line in f:
+            if '"usage"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            msg = d.get("message") or {}
+            u = msg.get("usage")
+            if not u or msg.get("id") in seen:
+                continue
+            ts = d.get("timestamp", "")
+            try:
+                when = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+            if since and when < since:
+                continue
+            seen.add(msg.get("id"))
+            tot["input"] += u.get("input_tokens", 0) or 0
+            tot["cache_read"] += u.get("cache_read_input_tokens", 0) or 0
+            tot["cache_write"] += u.get("cache_creation_input_tokens", 0) or 0
+            tot["output"] += u.get("output_tokens", 0) or 0
+    total = sum(tot.values())
+    tot["total"] = total
+    tot["cache_hit"] = round(tot["cache_read"] / total, 2) if total else 0
+    return tot
+
+
+def size_class(lines, files, cfg, paths):
+    if (lines > int(cfg.get("review_threshold_lines", 150))
+            or any(matches(p, cfg.get("shared_paths", [])) for p in paths)):
+        return "large"
+    if files <= 1 and lines <= 30:
+        return "small"
+    return "medium"
+
+
+def cmd_retro(args):
+    """Facts for the retro, from state, git and the transcript. No model work here."""
+    root = repo_root(".")
+    cfg = load_config(root) if root else None
+    if not cfg:
+        print(json.dumps({"setup": False}))
+        return 0
+    if str(cfg.get("retro", "on")).lower() == "off":
+        print(json.dumps({"retro": "off"}))
+        return 0
+    st = load_state(root)
+    base = args[args.index("--base") + 1] if "--base" in args else "HEAD~1"
+    paths, lines = [], 0
+    for line in git(root, "diff", "--numstat", base, "HEAD").splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3:
+            paths.append(parts[2])
+            lines += sum(int(x) for x in parts[:2] if x.isdigit())
+    trailer = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly)").strip()
+    card, branch = branch_card(root)
+    events = st.get("events") or {}
+    tokens = tokens_since(st.get("transcript"), st.get("task_start"))
+    facts = {
+        "branch": branch,
+        "task_card": open(card, encoding="utf-8").read().strip() if os.path.isfile(card) else None,
+        "size": size_class(lines, len(paths), cfg, paths),
+        "changed": {"files": len(paths), "lines": lines},
+        "verified": trailer or "ungated",
+        "gate_events": events,
+        "tokens": tokens,
+    }
+    clean = (trailer and trailer != "skipped" and "test" in trailer
+             and not events.get("unverified") and not events.get("commit_block"))
+    facts["clean"] = bool(clean)
+
+    if "--log" in args:
+        i = args.index("--log")
+        lesson = args[i + 1] if i + 1 < len(args) else ""
+        kind = args[args.index("--type") + 1] if "--type" in args else "change"
+        home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+        os.makedirs(home, exist_ok=True)
+        row = " | ".join([
+            datetime.date.today().isoformat(), os.path.basename(root), kind, facts["size"],
+            facts["verified"], str((tokens or {}).get("total", "?")), lesson.replace("\n", " ").strip() or "clean",
+        ])
+        with open(os.path.join(home, "journal.md"), "a", encoding="utf-8") as f:
+            f.write(row + "\n")
+        for key in ("events", "task_start", "blocks"):
+            st.pop(key, None)
+        save_state(root, st)
+        print(row)
+        return 0
+    print(json.dumps(facts, indent=1, ensure_ascii=False))
+    return 0
+
+
+HOOKS = {
+    "session-start": cmd_session_start,
+    "check-edit": cmd_check_edit,
+    "stop": cmd_stop,
+    "pre-bash": cmd_pre_bash,
+}
+TOOLS = {
+    "git-pre-commit": cmd_git_pre_commit,
+    "git-prepare-msg": cmd_git_prepare_msg,
+    "mark-review": cmd_mark_review,
+    "status": cmd_status,
+    "install-git-hooks": cmd_install_git_hooks,
+    "detect": cmd_detect,
+    "retro": cmd_retro,
+    "expect-red": cmd_expect_red,
+}
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in {**HOOKS, **TOOLS}:
+        print("usage: gate.py <%s>" % "|".join(list(HOOKS) + list(TOOLS)), file=sys.stderr)
+        return 64
+    name = argv[1]
+    if name in HOOKS:
+        try:
+            return HOOKS[name](read_stdin_json())
+        except Exception as e:  # a broken gate must never break the session
+            print("sensei %s: internal error: %s" % (name, e), file=sys.stderr)
+            return 1
+    return TOOLS[name](argv[2:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

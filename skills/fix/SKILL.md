@@ -1,8 +1,7 @@
 ---
 name: fix
-description: Fix a bug in existing code the way a senior engineer would. Reproduce it first, find the root cause, make the smallest fix, prove it with a regression test, and check for the same bug elsewhere. Use when the user runs /sensei:fix with a bug description, issue, error message or stack trace.
-disable-model-invocation: true
-argument-hint: "<bug description, issue, error or stack trace>"
+description: Bug discipline. Use when something is broken - an error, a stack trace, a crash, a wrong value, a failing test - to reproduce first, find the root cause, fix minimally and add a regression test.
+user-invocable: false
 ---
 
 # Fix
@@ -30,6 +29,7 @@ Do not change production code until the bug is reproduced.
 
 - Prefer a failing automated test at the lowest level that shows the bug: unit, then integration, then end-to-end. Use the project's existing test style and location.
 - Run it and show that it fails for the right reason.
+- The gates run the fast tests at the end of each turn. While you stop to show the user the reproduction, mark it as red on purpose: `python3 <plugin root>/hooks/gate.py expect-red` (the plugin root is two levels above this skill's directory). The mark ends with the next edit.
 - If an automated test is not possible (pure layout, environment-specific), write exact manual steps. If the app is running and a browser tool is available, reproduce it there and take a screenshot.
 - If you cannot reproduce it, stop and say what you tried. Ask for the missing input. Do not guess-fix.
 
@@ -41,7 +41,7 @@ Trace from the symptom to the cause. Explain it in at most three sentences:
 > **Cause**: the ratio divides by `stats.total`, which is 0 before the first sync.
 > **Why it slipped through**: no test covers an empty partner, and the type allows 0.
 
-Use `git blame` on the lines involved. If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
+Use `git blame` and `git log -S` on the lines involved to find the commit that introduced the bug. Read its `Sensei-Verified` trailer: `build,test[,review]` means a gate passed it (a test gap), `skipped` means a gate was skipped, no trailer means it was ungated. Name the layer that missed it in "Why it slipped through". If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
 
 Name it when a fix would only patch the symptom: a null check, a try/catch, a retry, a default value placed where the bad value shows up, not where it is created. Prefer fixing the cause. If a symptom patch is the right call (a hotfix, or the cause sits in code you don't own), say so explicitly and note the follow-up.
 
@@ -63,7 +63,7 @@ The same mistake often lives in more than one place. Search for the pattern: the
 
 ## 7. The user's side
 
-If the bug reached end users, check what they saw: a raw error, a blank area, a silent failure? If that experience was poor, propose one small improvement, such as a clear error message or a designed empty state (craft principles 7 and 8 in `../polish/references/craft-checklist.md`). Keep it optional and separate from the fix.
+If the bug reached end users, check what they saw: a raw error, a blank area, a silent failure? If that experience was poor, propose one small improvement, such as a clear error message or a designed empty state (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Keep it optional and separate from the fix.
 
 ## 8. Wrap up
 
@@ -74,10 +74,9 @@ Symptom: ...
 Cause: ...
 Fix: ...
 Test: <test name>, fails before, passes after
+Introduced: <commit> (<trailer or 'ungated'>)
 Siblings: <none | list, fixed or not>
 Later: <refactors noticed, not done>
 ```
 
-Then suggest `/sensei:review` before committing.
-
-If one habit would have prevented this bug or made it faster to fix, add one line. Example: "The repro test turned 'works on my machine' into a two-line fix. Writing the test first is the habit. (Track B)"
+Then: "`/sensei:ship` when you are ready to commit."

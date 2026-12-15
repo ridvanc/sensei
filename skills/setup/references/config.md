@@ -1,0 +1,55 @@
+# .sensei/config.json
+
+The gates read this file. No file, no gates: every hook exits at once.
+
+```json
+{
+  "commands": {
+    "build": "dotnet build App.sln",
+    "test_fast": "dotnet test tests/App.UnitTests",
+    "test": "dotnet test App.sln",
+    "web_test": { "run": "npm test", "cwd": "web" },
+    "web_lint": { "run": "npm run lint", "cwd": "web" },
+    "dev": { "run": "npm run dev", "cwd": "web" }
+  },
+  "checks": [
+    { "glob": "*.ts,*.tsx", "run": "npx --no-install eslint {file}" },
+    { "glob": "*.cs", "run": "dotnet format whitespace App.sln --verify-no-changes --include {file}" }
+  ],
+  "shared_paths": ["src/Shared/**"],
+  "review_threshold_lines": 150,
+  "ignore": ["*.md", "docs/**", ".sensei/**"],
+  "allow_debug": ["scripts/**"],
+  "timeouts": { "check": 60, "test_fast": 600 },
+  "gates": { "stop": true, "commit": true },
+  "retro": "on"
+}
+```
+
+| Key | Used by | Notes |
+|---|---|---|
+| `commands.test_fast` | Stop gate, commit gate | Falls back to `test`, then `build`. Runs from the repo root, or from `cwd`. |
+| `commands.test` and other keys | `/sensei:ship` | Any extra key is run by ship as part of the full check. `dev` is never run by gates. |
+| `checks` | Edit gate | `{file}` becomes the edited file's path, relative to the repo root (quoted). A red check sends its last 20 lines back to Claude. |
+| `shared_paths` | Commit gate | Any staged change here needs a review mark. |
+| `review_threshold_lines` | Commit gate | Above this many changed lines (lock files and snapshots excluded), a review mark is needed. Default 150. |
+| `ignore` | Edit and Stop gates | Edits to these do not trigger tests. Default: docs, images, `.sensei/`. |
+| `allow_debug` | Commit gate | Paths where `console.log` and similar are fine (CLIs, scripts). |
+| `gates` | all | `false` turns one gate off. |
+| `retro` | `/sensei:ship` | `"off"` skips the retro. |
+
+A good fast test:
+
+- Under ~2 minutes; it runs at the end of every turn that changed code.
+- Covers the code people change most. Unit tests over slow end-to-end suites.
+- Green on a clean checkout.
+- Needs no manual setup. If it needs a database, say so in setup; when the database is down, the gate reports "could not verify" and does not block.
+
+What the gates do:
+
+- **Edit**: runs matching `checks` on the edited file. Silent when green.
+- **Stop**: if code changed since the last green run, runs `test_fast`. Red: blocks the turn with the last 20 lines, at most twice per turn, then marks the change unverified. The same failure in the next turn is not blocked again.
+- **Commit** (PreToolUse on `git commit`, and the git `pre-commit` hook): scans the staged diff for weakened tests, silencers without a reason comment, empty catches, debug leftovers and secrets; makes sure `test_fast` is green for the current tree; needs a review mark (`gate.py mark-review`) for large or shared changes.
+- **Trailer**: `prepare-commit-msg` adds `Sensei-Verified: build,test[,review]`, or `skipped` when `SENSEI_SKIP=1`.
+
+A silencer passes with a reason on the same line (`// eslint-disable-next-line no-console -- CLI prints to stdout`) or on a comment line right above it. `sensei-allow` on a line passes any scan rule for that line.

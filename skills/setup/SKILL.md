@@ -1,0 +1,71 @@
+---
+name: setup
+description: Set sensei up for this repo once - developer profile, repo commands, gates, git hooks, quick checkup and audit.
+disable-model-invocation: true
+argument-hint: "[profile | gates | audit]"
+---
+
+# Setup
+
+Run once per repo, about 5 minutes of the user's time. Everything later (`/sensei:do`, `/sensei:ship`, the gates) reads what this writes, so nothing is rediscovered in later sessions.
+
+Talk to the user in their language. Write files in English. The user is a mid or senior developer: no basics.
+
+`GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
+
+With an argument, run only that part: `profile` (step 1), `gates` (steps 2–4), `audit` (step 6).
+
+## 0. Where are we
+
+Run `GATE status`. If this is not a git repo, say that gates need git, do step 1 only, and stop. If `setup` is already true, show the current `.sensei/config.json` in a few lines and ask which part to redo.
+
+## 1. Profile
+
+If `~/.claude/sensei/profile.md` exists, say so in one line and move on. Otherwise follow `references/onboard.md` (interview, levels, profile file). Keep it to two short question batches.
+
+## 2. Commands
+
+Run `GATE detect`. It guesses the stack, the build, test and lint commands, and per-file checks. Read `references/config.md` for the config format and what makes a good fast test.
+
+Then confirm with the user in **one** batch, showing your best guesses:
+
+1. **Fast test**: the command a gate runs at the end of every turn with changes. Must finish in about 2 minutes. Suggest a filter (unit tests only, the main test project) if the full suite is slower.
+2. **Full test**: what `/sensei:ship` runs before a commit.
+3. **Per-file checks** after each edit: lint, format or a type check that takes a file. Keep each under ~10 seconds; drop a check that cannot take a single file.
+4. **Shared code**: paths where any change needs a review (for example `src/Shared/**`, `packages/ui/**`). Can be empty.
+
+Run the fast test once now and time it. If it is red **before** any change, stop and tell the user: the gate would block every turn. Agree on a narrower command or fix first. If it fails because a database or service is down, note which one; the gate reports such runs as "could not verify" instead of blocking.
+
+## 3. Write config
+
+- `.sensei/config.json` as in `references/config.md`.
+- `.sensei/.gitignore` with `state/` and `now/`.
+- Tell the user `.sensei/config.json` is meant to be committed, so the team gets the same gates.
+
+## 4. Git hooks
+
+Run `GATE install-git-hooks`. It adds the same commit gate and the `Sensei-Verified` trailer to commits made outside Claude.
+
+If it reports existing hooks (exit 3, for example husky or lefthook), show which ones and ask before running `GATE install-git-hooks --append`. If the hooks directory is committed (`core.hooksPath` inside the repo), say that appending changes a file the team shares.
+
+## 5. Quick checkup
+
+Run only the mechanical checks of `references/checkup.md` (its step 2) on CLAUDE.md and `.claude/`. Fix safe mechanical problems with the user's OK. Mention that `/sensei:do check my Claude setup` runs the full checkup.
+
+If CLAUDE.md has no build and test commands, offer to add the confirmed ones in two lines.
+
+## 6. Audit
+
+Ask: "Run the repo audit now? Two read-only agents, a few minutes." On yes, follow `references/audit.md`. On no, say `/sensei:do audit this repo` runs it later.
+
+## 7. Close
+
+At most five lines:
+
+```
+sensei is on in <repo>
+Fast test   <command> (<duration>)
+Checks      <globs>, or none
+Git hooks   installed | appended | skipped
+Next        /sensei:do <your next task>
+```

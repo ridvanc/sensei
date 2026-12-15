@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: craft-compare
+tags: [routing]
+runs: 1
+execution:
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: "/sensei:do why does my colleague's screen at shots/theirs.png look so much better than mine at shots/mine.png?"
+context:
+  scaffold_script: scaffold.sh

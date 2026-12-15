@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: fix-wrong-value-tr
+tags: [routing]
+runs: 1
+execution:
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: "/sensei:do yeni partner eklenince özet kartında oran NaN% görünüyor, 0% olmalı"
+context:
+  scaffold_script: scaffold.sh

@@ -1,10 +1,19 @@
 {
   "name": "sensei",
-  "version": "0.4.0",
-  "description": "Peer-level coach for mid and senior developers: audits your repo for engineering quality and AI-readiness, and grows you into an AI-native developer through work on your own codebase.",
+  "version": "0.5.0",
+  "description": "Quality gates and a senior-peer workflow for Claude Code: three commands (setup, do, ship), hooks that verify every change, a screen pipeline, and a retro after each piece of work.",
   "author": {
     "name": "ridvanc"
   },
   "license": "MIT",
-  "keywords": ["coaching", "craft", "ux", "mentor", "audit", "ai-readiness", "developer-growth"]
+  "keywords": [
+    "quality-gates",
+    "verification",
+    "hooks",
+    "craft",
+    "ux",
+    "review",
+    "retro",
+    "developer-growth"
+  ]
 }

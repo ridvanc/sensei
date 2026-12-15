@@ -1,149 +1,274 @@
 # sensei — Claude Code plugin planı
 
-## Hedef kitle
+## Hedef
 
-Mid ve senior developer. Yazılımı zaten biliyor; DI, SOLID, test ve mimari anlatılmaz.
-Eksik olan şu: AI'ı **kaldıraç** olarak kullanmak ve AI ile **sistem kurmak**.
+sensei'yi kuran geliştirici onu her işinde kullanır ve her seferinde kaliteli, bug'sız iş çıkarır.
 
-İki çıktı:
-1. **Proje**: daha sağlam, daha test edilebilir, AI'ın içinde verimli çalışabildiği bir repo.
-2. **Dev**: "Claude'a prompt yazan" seviyesinden "AI workflow'u ve AI özelliği tasarlayan" seviyesine.
+Dört kısıt:
 
-## Ton ve davranış ilkeleri
+1. **Her işte.** Komut hatırlanmasa da devrededir: kapılar hook'ta çalışır, doğal dildeki isteklerde gizli skill'ler devreye girer.
+2. **En fazla 3 komut.** Günlük iş iki komutla biter: `do` ve `ship`. `setup` repo başına bir kez çalışır.
+3. **Kaliteli ekran.** Yeni ekranlar ilk seferde "çalışıyor" değil, "kullanılıyor" seviyesinde çıkar.
+4. **Token bilinci.** Kalite fazla token harcayarak değil, işi doğru yere koyarak gelir: kontrol script'te, muhakeme modelde.
 
+Hedef kitle: mid ve senior developer. Yazılımı zaten biliyor; DI, SOLID, test ve mimari anlatılmaz.
+
+İkincil hedefler: repo, AI'ın verimli çalışabildiği hale gelir (`setup`); geliştirici zamanla AI'ı daha iyi yönetir (coach, büyüme track'leri).
+
+## Neden bu yön (v0.4 sonrası teşhis, Aralık 2026)
+
+- 12 komut var ve geliştiricinin hangisinin ne zaman gerektiğini hatırlaması gerekiyor. `do`, `fix` ve `review` yalnızca elle çağrılabiliyor.
+- Kalite tamamen talimata dayanıyor. Model talimatı unutabilir, adım atlayabilir, testi koşmadan "geçti" diyebilir.
+- Tek hook (SessionStart) bilgi veriyor, hiçbir şeyi zorlamıyor.
+- Coach, gerçek projelerdeki 7 oturumda hiç not yazmadı ve `journal.md` hiç oluşmadı. Talimat tabanlı mekanizmanın çalışıp çalışmadığı ölçülemiyor.
+- Her oturumun sabit yükü ~1.300 token: 7 skill açıklaması, 2 ajan, hook çıktısı.
+
+## İlkeler
+
+- **Talimat değil kapı.** Bug'sızlık talimatla gelmez. Doğrulama hook script'lerinde çalışır; kapı modelin "test koştum" demesine güvenmez, kontrolü kendisi koşar.
+- **Yeşilken sessiz.** Kapı yalnızca kırmızıda konuşur: tek satır ve çıktının son kısmı. Coach varsayılan olarak sessiz kalır.
+- **Tören işin boyutuyla orantılı.** Boyut diff'ten ölçülür, modelin tahmininden değil. Küçük işe ek model çağrısı yapılmaz.
+- **Yeni komut eklenmez.** Her yeni akış `setup`, `do` ya da `ship`'in iç adımı, gizli bir skill ya da bir hook olur.
+- **Atlamak serbest ama kayıtlı.** "just do it" ya da `SENSEI_SKIP=1` kapıyı geçer; commit trailer'ına `skipped` yazılır, ölçüm bozulmaz.
 - **Peer tonu.** Hoca değil, deneyimli bir meslektaş. Temel anlatım yok, trade-off konuşulur.
-- **Varsayılan sessiz.** Akışı bölmez. Oturum başına en fazla 1 kısa "leverage notu".
-- **Kanıta dayalı ilerleme.** Seviye atlamak için repoda somut bir çıktı gerekir (skill, hook, eval…).
-- **Bağımlılık değil yetkinlik.** Ölçüt: dev AI'ı daha iyi yönetiyor mu, AI'ın hatasını daha hızlı yakalıyor mu?
-- **Stack-agnostic çekirdek, stack paketleri ek.** İlk paketler .NET ve React.
+- **Stack-agnostic çekirdek.** Build, test ve lint komutları `setup`'ta repodan bulunur. Stack paketleri sonra gelir.
+- **Dürüst sınır.** Bug'sızlık garanti edilemez. Ulaşılabilir hedef: doğrulanmamış iş imkânsız, kaçan bug ölçülüyor ve azalıyor, aynı bug sınıfı ikinci kez kaçmıyor.
 
-## Plugin yapısı
+## Komut yüzeyi
+
+```
+/sensei:setup   bir kez, repo başına (~5 dk)
+/sensei:do      her iş: bug, özellik, yeni ekran, değişiklik, refactor
+/sensei:ship    bitir: review, tam test, commit, PR açıklaması, retro
+```
+
+- `do` argümansız çalışınca durumu ve sıradaki adımı gösterir; `help`'in yerini alır.
+- `do`, kurulmamış bir repoda ilk kez çalışırsa önce `setup`'ı önerir.
+- `ship`, push etmeden ve PR açmadan önce onay ister.
+- `ship`'in son adımı retro'dur; ayrı komut değildir (bkz. Öğrenme ve ölçüm).
+- Komutsuz yol: kapılar her işte çalışır. "Şu ekranı yap" ya da "şu patlıyor" gibi doğal dildeki isteklerde gizli `craft` ve `fix` skill'leri devreye girer.
+
+Frontmatter (code.claude.com dokümanından doğrulandı):
+
+| Skill | Ayar | Etki |
+|---|---|---|
+| `setup`, `do`, `ship` | `disable-model-invocation: true` | Açıklama context'e girmez; sabit yük 0 |
+| `craft`, `fix` | `user-invocable: false` | Menüde görünmez; model doğal dildeki istekte çağırır |
+| `craft` | `paths` (UI dosyaları) | Yalnızca UI işinde devreye girmesi için aday; davranışı denenecek |
+
+v0.4'teki 12 komutun yeni yeri:
+
+| v0.4 | Yeni yeri |
+|---|---|
+| `onboard`, `audit` özeti, `checkup` hızlı onarımı | `setup` |
+| `brief`, `polish`, `redesign`, `compare` | gizli `craft` (ekran hattı) |
+| `fix` | gizli `fix` |
+| `audit` ve `checkup` (tam), `help`, `coach`, yeni `refactor` | `do` içinde adım; `references/` altında durur, gerektiğinde yüklenir |
+| `review`, PR açıklaması | `ship` |
+| `retro` (v0.4 planı) | `ship`'in son adımı |
+
+## Mimari: dört katman
+
+1. **Zemin:** hook'lar, otomatik. Doğrulanmamış değişiklik bitmiş sayılmaz, commit'lenmez.
+2. **Bağımsız doğrulama:** kodu yazan ajan değil, temiz context'li ikinci bir ajan değişikliği kırmaya çalışır.
+3. **Tavan:** ekran hattı. İşin "kullanılıyor" seviyesine çıkması.
+4. **Öğrenme ve ölçüm:** kaçan her bug yeni bir korumaya dönüşür; bug ve token sayıyla izlenir.
+
+### 1. Zemin: kapılar
+
+Plugin user-scope kurulduğu için kapılar repo başına açılır: `.sensei/config.json` yoksa script hemen `exit 0` döner.
+
+| Kapı | Olay | Ne yapar |
+|---|---|---|
+| Anlık kontrol | PostToolUse (`Edit`, `Write`) | Değişen dosyaya hızlı kontrol (tip, lint, format); hata kısa olarak Claude'a döner |
+| Verify gate | Stop | Son edit'ten beri yeşil sonuç yoksa hızlı testi kendisi koşar; kırmızıysa `decision: "block"` döner. `stop_hook_active` ile döngüye girmez, en fazla 2 kez bloklar. Ortam bozuksa (DB yok, servis kapalı) "doğrulanamadı" diye işaretler, sessizce geçmez |
+| Commit gate | PreToolUse (`Bash`, komut `git commit` ise) | Yeşil test, büyük diff'te review işareti (diff hash'iyle) ve aşağıdaki tarama |
+| Ajan kapısı | SubagentStop | Worktree ajanı testleri yeşil olmadan dönemez (`decision: "block"` destekleniyor) |
+| Git hook'ları | `pre-commit`, `prepare-commit-msg` | Claude dışında yapılan commit'ler için aynı script; trailer `Sensei-Verified: build,test,review` |
+
+Commit gate taraması (diff üzerinde, deterministik):
+
+- **Test zayıflatma (blok):** silinen `Assert`/`expect`; eklenen `Skip`, `[Ignore]`, `.skip(`, `.only(`; toplu snapshot güncellemesi; silinen test dosyası.
+- **Susturucu (gerekçe yorumu yoksa blok):** `@ts-ignore`, `as any`, `eslint-disable`, `#pragma warning disable`, `null!`, boş `catch`.
+- **Diğer:** debug artığı (`console.log`, `Debug.WriteLine`), secret pattern'leri.
+
+Tören, diff'in boyutuna göre:
+
+| Boyut | Çalışan |
+|---|---|
+| Küçük (tek dosya, birkaç satır) | Anlık kontrol, verify gate. Sessiz |
+| Orta | Üstüne görev kartı ve commit gate |
+| Büyük, UI, paylaşılan kod, migration | Üstüne verifier, test geçerliliği ve review; UI ise ekran hattı |
+
+### 2. Bağımsız doğrulama
+
+- **Görev kartı:** `.sensei/now/<branch>.md`. Üç satır: niyet, kabul kriteri, bozulmaması gerekenler. Model yazar, kullanıcı gerekirse düzeltir. Verifier ve review bu karta göre değerlendirir. SessionStart hook'u `compact` ve `clear` sonrası aktif branch'in kartını geri yükler; bu, uzun işteki karar kaybını da önler.
+- **`verifier` ajanı:** temiz context; yalnızca kartı ve diff'i görür. Değişikliği kırmaya çalışan edge-case testleri yazar ve koşar: boş, null, sıfır, büyük veri, eşzamanlılık, saat dilimi, kültür. Kırmızı çıkan testler düzeltmeden sonra regresyon testi olarak kalır.
+- **Test geçerliliği:** yeni testler base commit'te kırmızı, HEAD'de yeşil olmalı (geçici worktree'de denenir). Base'de de geçen test, değişikliği test etmiyordur.
+
+### 3. Ekran hattı (`craft`)
+
+Ek komut yok; `do` ya da doğal dildeki istek tetikler.
+
+1. **Anla:** en fazla 4 soru, tek seferde, tahminler hazır: ekranı kim kullanıyor, hangi soruyla açıyor, başarı anı ne, kısıtlar neler. Çıktı: brief, kabul listesi, state listesi.
+2. **Referans:** `setup`'ın bir kez çıkardığı `.sensei/ui.md` (layout, tablo, form ve empty-state component'leri, token'lar, metin tonu) ve "altın ekran" (ürünün en iyi ekranı). Yeni ekran bunlarla kurulur; yeni stil icat edilmez.
+3. **Kur:** önce yapı, sonra tüm state'ler (boş, yükleniyor, hata, kısmi, 1000 satır, yetkisiz), en son metinler.
+4. **Bak:** bir script dev server'ı açar; Playwright `page.route` ile her state'i üretip ekran görüntüsünü alır; console hatalarını, yatay taşmayı ve axe'in kritik bulgularını kontrol eder. Model token'ı harcanmaz.
+5. **Eleştir:** `critic` ajanı kodu görmez. Yalnızca en fazla 6 küçültülmüş ekran görüntüsünü, brief'i ve `taste.md`'yi görür; ekranı kullanıcı gözüyle craft checklist'ine göre puanlar.
+6. **Cila:** skor çıtanın altındaysa (çıta `taste.md`'de, örneğin 16/20) en etkili 3 eksik düzeltilir ve yalnızca değişen state'ler yeniden çekilir. En fazla 2 tur.
+7. **Kanıt:** state'leri kapsayan Playwright spec'i repoda kalır. `ship`, öncesi/sonrası görsellerini PR'a ekler.
+
+Bitti sayılması için: craft skoru çıtanın üstünde, tüm state'ler görülmüş, console temiz, axe'te kritik bulgu yok, e2e yeşil.
+
+Tutarlılık kontrolü (anlık kontrol ve commit gate içinde, deterministik): ham hex renk, inline style, keyfi değer (`w-[37px]`), var olan bir component'in kopyası.
+
+Var olan ekranda değişiklik: brief değişiklik modunda çalışır (bugünkü akış, sonraki akış, bozulmaması gerekenler) ve puanlama yalnızca değişen kısma yapılır. Beğenilmeyen ekran: redesign (2-3 wireframe yönü, adım adım yeniden kurma). İkisi de aynı bak, eleştir, cila döngüsünden geçer.
+
+### 4. Öğrenme ve ölçüm
+
+- **Kaçan bug döngüsü:** `fix` sonunda bug'ı getiren commit bulunur (`git blame`, `git log -S`), trailer'ına bakılır (gated, skipped, ungated) ve hangi katmanın kaçırdığı yazılır. Her zaman regresyon testi eklenir; hata desen düzeyindeyse ek koruma da eklenir: lint kuralı, architecture test, review maddesi ya da yeni bir tarama kalıbı. Kayıt: `.sensei/defects.md`.
+- **Metrikler:** `do` argümansız çalışınca son 30 günü gösterir: iş sayısı, doğrulanmış oran, kaçan bug (gated ve ungated ayrı), iş başına token.
+- **Retro (`ship`'in son adımı):** commit ve PR'dan sonra otomatik çalışır.
+  - Girdi: görev kartı, kapı sonuçları ve trailer, diff boyutu, bu işte açılan defects kayıtları, `ship` özetindeki token kullanımı. Yeniden keşif yok, yeni okuma yok.
+  - Çıktı: kullanıcıya en fazla 3 satır. Ne iyi gitti, nerede zaman ya da token kaybedildi, bir dahakine tek değişiklik.
+  - Tek değişiklik bir korumaya dönüşebiliyorsa (hook, lint kuralı, `taste.md` ilkesi, CLAUDE.md satırı) somut öneri olarak sunulur; uygulama onayla yapılır.
+  - Kayıt: `~/.claude/sensei/journal.md`'ye tek satır (tarih, repo, iş tipi, boyut, doğrulandı mı, token, ders). Profildeki track kanıtı bu kayıtlardan güncellenir.
+  - Maliyet: küçük işte script üretir, model çağrısı yok; orta ve büyük işte ana model kısa yazar, ajan yok. Dikkat çeken bir şey yoksa tek satır: "Retro: temiz."
+  - `.sensei/config.json`'da `retro: off` ile kapatılabilir.
+- **Coach:** notlar `do`'nun kapanışına ve retro'ya taşınır, ayrı skill olmaz. "Doğrulanmamış değişiklik" sinyali artık kapının işi.
+
+## Token bütçesi
+
+| Kalem | v0.4 | Hedef |
+|---|---|---|
+| Her oturumun sabit yükü | ~1.300 (7 skill açıklaması, 2 ajan, hook çıktısı) | ~600 (2 gizli skill, 2 kısa ajan, kısaltılmış hook çıktısı) |
+| Küçük iş | — | Ek model çağrısı yok, yalnızca script |
+| Kapı yeşilken | — | 0 token |
+| Kapı kırmızıyken | — | En fazla 20 satır çıktı |
+| Ekran eleştirisi | — | Turda en fazla 6 görüntü × ~350 token (0.5 ölçek), sonnet |
+| Cila | Sınırsız | 2 tur, her turda 3 eksik |
+
+Kurallar:
+
+- Metinle yapılabilen kontrol görselle yapılmaz: metinler `get_page_text`, yapı `read_page`, console ve axe script ile kontrol edilir. Tam çözünürlükte tek bir görüntü ~1.400 token tutar.
+- Ajanlara küçük girdi verilir: kod için görev kartı ve diff, ekran için görüntüler ve brief. Ajanlar yalnızca orta ve büyük işte çalışır.
+- Audit ajanları kalıcı tanım olmaktan çıkar: prompt'ları `setup/references/` altında durur, gerektiğinde genel ajanla koşar. Kalıcı ajan yalnızca `verifier` ve `critic`.
+- `setup` repo bilgisini bir kez çıkarır (komutlar, dev server, tasarım sistemi); her oturumda yeniden keşif yapılmaz.
+- `ship` özeti transcript'teki usage değerlerini toplar; iş başına token ve cache oranı görünür olur.
+- CI'da `claude plugin details` sabit yükü ölçer; 700 token'ı geçerse build kırmızı olur.
+- `claude plugin eval`'in sensei'li ve sensei'siz kolları kalite ve maliyet farkını birlikte gösterir. `critic` için haiku'nun yeterli olup olmadığına eval karar verir.
+- Hedef: sensei'nin ek yükü işin toplam maliyetinin %15'ini geçmez.
+
+## Plugin yapısı (taslak)
 
 ```
 sensei/
-├── .claude-plugin/
-│   ├── plugin.json
-│   └── marketplace.json
+├── .claude-plugin/          # plugin.json, marketplace.json
 ├── skills/
-│   ├── coach/            # model çağırır: iş sırasında leverage notları
-│   │   └── SKILL.md
-│   ├── onboard/          # /sensei:onboard — profil mülakatı
-│   ├── audit/            # /sensei:audit — repo + AI-readiness denetimi
-│   ├── checkup/          # /sensei:checkup — Claude dosyalarını incele ve düzelt
-│   │   └── references/checks.md
-│   │   └── references/ai-readiness-rubric.md
-│   ├── review/           # /sensei:review — diff review (AI'ın yazdığı kod dahil)
-│   ├── challenge/        # /sensei:challenge — tasarım kararını sorgula
-│   ├── mission/          # /sensei:mission — müfredattan sıradaki görev
-│   │   └── references/curriculum.md
-│   ├── retro/            # /sensei:retro — oturum sonu değerlendirme
-│   └── progress/         # /sensei:progress — seviye haritası
+│   ├── setup/               # /sensei:setup (disable-model-invocation)
+│   │   └── references/      # onboard, audit, checkup, levels, rubric, ui haritası
+│   ├── do/                  # /sensei:do (disable-model-invocation)
+│   │   └── references/      # refactor, integrate, coach, durum
+│   ├── ship/                # /sensei:ship (disable-model-invocation)
+│   │   └── references/      # review, PR açıklaması
+│   ├── craft/               # gizli (user-invocable: false): ekran hattı
+│   │   └── references/      # brief, redesign, polish, compare, craft-checklist
+│   └── fix/                 # gizli (user-invocable: false): bug disiplini
 ├── agents/
-│   ├── repo-auditor.md       # read-only, ağır tarama
-│   └── readiness-scorer.md   # rubric'e göre puanlama
+│   ├── verifier.md          # kart ve diff ile değişikliği kırmaya çalışır
+│   └── critic.md            # ekran görüntüsü ve brief ile puanlar; kodu görmez
 ├── hooks/
 │   ├── hooks.json
-│   └── session-start.sh      # profil + aktif görev özetini context'e ekler
-├── stacks/
-│   ├── dotnet.md
-│   └── react.md
-└── README.md
+│   ├── session-start.sh     # profil özeti, çıta, aktif görev kartı
+│   ├── check-edit.sh        # PostToolUse: anlık kontrol, tutarlılık
+│   ├── verify-gate.sh       # Stop ve SubagentStop
+│   └── commit-gate.sh       # PreToolUse Bash ve git hook'ları
+├── templates/               # Playwright state spec şablonu
+├── evals/                   # claude plugin eval case'leri
+└── README.md, README.tr.md
 ```
 
 ## Veri: nerede ne tutulur
 
-| Veri | Yer | Neden |
+| Veri | Yer | Commit |
 |---|---|---|
-| Dev profili, seviyeler, journal | `~/.claude/sensei/` | Kişiye ait, projeler arası taşınır |
-| Proje audit sonuçları, aktif görev | `<repo>/.sensei/` | Projeye ait. Ekip paylaşmak isterse commit eder |
+| Dev profili, coach modu, journal | `~/.claude/sensei/` | Hayır: kişisel |
+| Repo ayarları: komutlar, dev server, açık kapılar | `.sensei/config.json` | Evet: ekip aynı kapılarla çalışır |
+| Kalite çıtası | `.sensei/taste.md` | Evet |
+| Tasarım sistemi haritası, altın ekran | `.sensei/ui.md`, `.sensei/ref/` | Evet |
+| Kaçan bug kaydı | `.sensei/defects.md` | Evet |
+| Görev kartları | `.sensei/now/` | Hayır |
+| Kapı durumu (son yeşil, review işaretleri) | `.sensei/state/` | Hayır |
+| Audit, brief'ler | `.sensei/audit.md`, `.sensei/briefs/` | İsteğe bağlı |
 
-Profil özeti SessionStart hook ile 300 token altında enjekte edilir. Detay gerektiğinde dosyadan okunur.
+SessionStart hook'u yalnızca kısa özetleri yükler: profil özeti, çıta ilkeleri, aktif görev kartı. `ui.md` yalnızca UI işinde okunur.
 
-## Bileşenler
+## Büyüme (ikincil)
 
-### onboard
-5-8 soruluk mülakat: stack, deneyim, AI kullanım alışkanlığı, hedef (ör. "ekibime AI workflow kurmak", "ürüne AI özelliği eklemek"). Ardından kısa bir repo taraması yapılır ve başlangıç seviyesi önerilir.
-
-### coach (otomatik)
-Sadece şu anlarda konuşur:
-- Tekrarlayan bir iş görür: "Bu 3. benzer refactor, skill'e dönüştürülebilir."
-- Doğrulamasız bir değişiklik görür: "Bunu kanıtlayacak bir test ya da hook yok."
-- Context israfı görür: "CLAUDE.md'de bu bilgi olsaydı her seferinde aranmazdı."
-
-Modlar: `off` / `light` (varsayılan) / `deep`.
-
-### audit
-İki eksende denetler:
-- **Engineering:** mimari sınırlar, test oracle kalitesi, coupling, güvenlik kokuları.
-- **AI-readiness:** CLAUDE.md kalitesi, modüllerin gezilebilirliği, testlerin AI'ın kendi kendini doğrulamasına yetip yetmediği, build/test komutlarının tek adımda çalışması, hook ve guardrail'ler.
-
-Çıktı: öncelikli bulgu listesi. Her bulgu için "etki", "çözüm" ve "Claude ile nasıl yapılır".
-
-### review
-Diff review. Senior'a özel açı: **AI'ın yazdığı kodun tipik hataları** (aşırı soyutlama, uydurma API, sessiz davranış değişikliği, testi geçmek için kodu bükmek). Amaç dev'in AI çıktısını review etme kasını geliştirmek.
-
-### challenge
-Dev bir tasarım kararı söyler, sensei sorgular: alternatifler, failure mode'lar, geri dönülebilirlik. Kararı ADR'a yazdırır.
-
-### mission
-Müfredattan bir sonraki görevi dev'in **kendi reposuna** uyarlayarak verir. Tamamlanma kriteri net olur ve repoda doğrulanabilir.
-
-### retro
-Oturum sonunda: ne yapıldı, AI nerede hızlandırdı ve nerede yanılttı, bir dahakine ne değişmeli. Journal'a yazar, profili günceller.
-
-### progress
-Track × seviye matrisini, son kanıtları ve önerilen sıradaki görevi gösterir.
-
-## Müfredat (mid/senior)
-
-Beş track, her birinde dört seviye:
+Kapılar zemini taşır; coach geliştiricinin kendi seviyesini yükseltir. Altı track, her birinde dört seviye:
 
 | Track | Konu |
 |---|---|
-| **A. Context engineering** | CLAUDE.md, repo navigability, memory, prompt yapısı |
-| **B. Verification** | Test-as-oracle, AI ile TDD, AI çıktısı review, guardrail hook'ları |
-| **C. Delegation** | Plan mode, task boyutlama, subagent, paralel session ve worktree |
-| **D. Extending** | Skill, command, hook, MCP server, ekip plugin'i |
-| **E. AI product building** | Claude API, tool use, agent tasarımı, RAG, evals, maliyet ve latency |
+| **A. Context engineering** | CLAUDE.md, repo navigability, memory |
+| **B. Verification** | Test-as-oracle, AI çıktısı review, guardrail hook'ları |
+| **C. Delegation** | Plan, task boyutlama, subagent, paralel worktree |
+| **D. Extending** | Skill, hook, MCP server, ekip plugin'i |
+| **E. AI product building** | Claude API, tool use, agent tasarımı, eval |
+| **F. Craft** | Brief, kalite çıtası, cila turları |
 
-Seviyeler:
-- **L1 Kullanır**: hazır özelliği bilinçli kullanır.
-- **L2 Yapılandırır**: kendi reposuna göre ayarlar.
-- **L3 İnşa eder**: yeni bir skill, hook, MCP ya da AI özelliği yazar.
-- **L4 Standartlaştırır**: ekibe yayar, ölçer, eval kurar.
-
-Örnek görev (D-L3): "Bu repo için migration'ları kontrol eden bir hook yaz. Kriter: hatalı migration'da hook işlemi bloklar."
+Seviyeler: **L1 Kullanır**, **L2 Yapılandırır**, **L3 İnşa eder**, **L4 Standartlaştırır**. Seviye atlamak için repoda somut kanıt gerekir.
 
 ## Fazlar
 
-**MVP** (kendi projende dogfood)
-- plugin iskeleti, `onboard`, `audit` + rubric, `coach` (light), SessionStart hook
-- Bitti kriteri: gerçek bir .NET/React reposunda audit anlamlı ve uygulanabilir 5+ bulgu üretiyor; coach bir oturumda en fazla 1 kez konuşuyor.
+### Tamamlanan
 
-**v0.2** (eklendi)
-- `checkup`: CLAUDE.md, `.claude/` ayarları, hook, skill, agent ve `.mcp.json` dosyalarını inceler; broken, risk, drift ve waste olarak raporlar, onaylanan düzeltmeleri uygular.
+- **0.1 MVP:** `onboard`, `audit` ve AI-readiness rubric'i, `coach` (light), SessionStart hook.
+- **0.2:** `checkup`: CLAUDE.md, `.claude/` ayarları, hook, skill, agent ve `.mcp.json` dosyalarını inceler ve düzeltir.
+- **0.3:** Craft track'i: `brief`, `polish`, `compare`, `help` ve `.sensei/taste.md`.
+- **0.4:** Var olan kod üzerinde çalışma: `fix`, `review`, `redesign`; `brief` değişiklik modu, `polish` diff modu; tek giriş noktası `do`.
 
-**v0.3** (eklendi)
-- Track F: Craft. `brief` (iş odaklı brief), `polish` (craft skoru ve 1-2 tur iyileştirme), `compare` (iki işi karşılaştırıp arkasındaki alışkanlığı bulur), `help` (sıradaki adımı önerir).
-- `.sensei/taste.md`: projenin kalite çıtası; SessionStart hook her oturuma yükler.
+### v0.5: 3 komut ve zemin
 
-**v0.4** (eklendi)
-- Var olan kod üzerinde çalışma: `fix` (önce repro, kök neden, regresyon testi, aynı hatanın kardeşleri), `review` (commit/PR öncesi: doğruluk, AI kodunun tipik hataları, etki alanı, PR açıklaması), `redesign` (beğenilmeyen ekran: 2-3 wireframe yönü, kaybedilmemesi gerekenler listesi, adım adım yeniden kurma).
-- `brief`'e değişiklik modu, `polish`'e sadece değişen kısmı puanlayan diff modu.
+- `setup`, `do`, `ship`; 12 skill'in içeriği `references/` altına ve gizli `craft`/`fix` skill'lerine taşınır.
+- Görev kartı ve compact sonrası geri yükleme.
+- `ship` sonunda retro ve `journal.md` kaydı; coach'un çalıştığı ilk kez ölçülebilir olur.
+- Kapılar: anlık kontrol, verify gate, commit gate, git hook'ları, trailer.
+- CI: `claude plugin validate .` ve sabit yük bütçesi (`claude plugin details`, en fazla 700 token); release'te `claude plugin tag`.
+- Eval: 15 case'lik `do` routing (`claude plugin eval`).
+- Düzeltmeler:
+  - `checkup/references/checks.md` 9 hook olayı tanıyor, doküman 35 listeliyor; geçerli olaylar "unverified" diye işaretleniyor.
+  - `taste.md` 8 ilkeyi geçince en yeni ilke düşüyor: skill'ler ilkeyi sona ekliyor, hook baştan 8 satır alıyor.
+  - Hook çıktısı `head -c` ile byte'tan kesiliyor; Türkçe bir karakter ortadan bölünebilir.
+  - Audit önceliklerinde tarih ve "çözüldü" işareti yok; hook bayat önceliği her oturuma ekliyor.
+- Bitti kriteri: dogfood reposunda (.NET + React) bir haftalık kullanımda doğrulanmamış commit yok; kapı yanlış pozitifi haftada en fazla 1; sabit yük en fazla 700 token; routing eval'i en az 14/15.
 
-**v0.4 ek**
-- `do`: tek giriş noktası. Kullanıcı derdini yazar, sensei uygun akışı (fix, brief+build, redesign, polish, review, compare, audit, checkup, onboard ya da doğrudan yapmak) seçip çalıştırır.
+### v0.6: kaliteli ekran
 
-**v2**
-- `mission` + müfredat, `retro`, `progress`, `review`
-- Bitti kriteri: 2 haftalık kullanımda en az 3 görev tamamlanmış, journal birikmiş.
+- `setup`: `.sensei/ui.md`, altın ekran, dev server ve state üretimi.
+- Ekran hattı: bak, eleştir (`critic`), cila döngüsü, Playwright state spec'i, tutarlılık kontrolü.
+- Craft checklist'e erişilebilirlik: klavye, focus, label, kontrast.
+- Bitti kriteri: dogfood reposunda iki yeni ekran hattan geçti; ikisi de çıtanın üstünde ve state spec'leri yeşil; sensei'nin ek yükü işin %15'inin altında.
 
-**v3**
-- `challenge` + ADR, stack paketleri, evals (skill tetikleme ve çıktı kalitesi), marketplace yayını
+### v0.7: derinlik ve ölçüm
+
+- `verifier`, test geçerliliği, SubagentStop kapısı.
+- Kaçan bug döngüsü ve `.sensei/defects.md`.
+- Bug ve token metrikleri (`do` argümansız).
+- `do` içinde `refactor` (önce davranışı sabitle) ve `integrate` (paralel worktree branch'lerini birlikte incele).
+- Eval genişler: `fix`'in adım sırası, coach'un sessizliği, kapıların yanlış pozitifleri. sensei'li ve sensei'siz kolların farkı README'ye sayıyla girer.
+- Bitti kriteri: kaçan her bug kayıtlı ve korumalı; metrikler görünür; with/without farkı ölçülmüş.
+
+### Sonra
+
+- Stack paketleri (.NET, React): kapı komutları, review kontrolleri, hook tarifleri.
+- Ekip modu (L4): ortak çıta, ortak metrik.
+- Büyüme: `progress` (journal ve repodaki kanıttan seviye haritası), `mission`.
 
 ## Açık kararlar
 
-1. İsim: `sensei` mı, başka bir şey mi?
-2. Skill içerik dili İngilizce, kullanıcıyla konuşma dili otomatik. Onay?
-3. MVP için test reposu hangisi?
-4. Ekip modu (ortak `.sensei/` ve ekip seviye haritası) MVP dışı mı kalsın?
+1. Kapılar varsayılan açık mı olsun? Öneri: `setup` sonrası açık; `.sensei/config.json` yoksa kapalı.
+2. Commit gate hangi diff boyutunda review'u zorunlu tutsun? Öneri: 150 satır ya da paylaşılan kod.
+3. `critic` hangi modelle çalışsın: sonnet mi, haiku mu? Eval karar verir.
+4. v0.5 kırıcı bir değişiklik: eski komutlar için alias tutulsun mu? Öneri: hayır; README'de eşleme tablosu yeter.
+5. `craft`'ın `paths` ile tetiklenmesi beklendiği gibi çalışıyor mu? Denenecek.
+6. Hook script'leri JSON'u neyle okusun? `jq` macOS'ta varsayılan gelmiyor; bash ve `python3` adayı.

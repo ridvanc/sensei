@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.8", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Gate script tests
+        run: |
+          git config --global user.email ci@example.com
+          git config --global user.name ci
+          python -W ignore -m unittest discover -s tests -v
+
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Validate
+        run: claude plugin validate .
+      - name: Fixed token budget (max 700)
+        run: |
+          out=$(claude --plugin-dir "$PWD" plugin details sensei)
+          echo "$out"
+          tok=$(echo "$out" | sed -n 's/.*Always-on:[^0-9]*\([0-9,]*\) tok.*/\1/p' | tr -d ,)
+          test -n "$tok" || { echo "could not read the always-on cost"; exit 1; }
+          echo "always-on: $tok tokens"
+          test "$tok" -le 700
