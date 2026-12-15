@@ -71,6 +71,8 @@ One line, then start:
 
 "just do it" switches to **direct**. It does not switch off the gates. If the user explicitly wants a gate skipped, prefix that command with `SENSEI_SKIP=1`; the commit is marked `skipped`.
 
+If the user says a gate block was wrong, record it first: `GATE fp "<why, a few words>"`. False positives are what the dogfood report counts.
+
 ## 5. Direct
 
 Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.

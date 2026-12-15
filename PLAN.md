@@ -227,7 +227,10 @@ Seviyeler: **L1 Kullanır**, **L2 Yapılandırır**, **L3 İnşa eder**, **L4 St
 - **0.3:** Craft track'i: `brief`, `polish`, `compare`, `help` ve `.sensei/taste.md`.
 - **0.4:** Var olan kod üzerinde çalışma: `fix`, `review`, `redesign`; `brief` değişiklik modu, `polish` diff modu; tek giriş noktası `do`.
 
-### v0.5: 3 komut ve zemin
+### v0.5: 3 komut ve zemin (kod tamam, dogfood sürüyor)
+
+Durum (16 Aralık 2026): kod main'de (`b0dec3b`). Sabit yük ~274 token, routing eval'i 14/15, `hooks/gate.py` için 30 test. Bitti kriteri dogfood'un sonucunu bekliyor.
+
 
 - `setup`, `do`, `ship`; 12 skill'in içeriği `references/` altına ve gizli `craft`/`fix` skill'lerine taşınır.
 - Görev kartı ve compact sonrası geri yükleme.
@@ -241,6 +244,22 @@ Seviyeler: **L1 Kullanır**, **L2 Yapılandırır**, **L3 İnşa eder**, **L4 St
   - Hook çıktısı `head -c` ile byte'tan kesiliyor; Türkçe bir karakter ortadan bölünebilir.
   - Audit önceliklerinde tarih ve "çözüldü" işareti yok; hook bayat önceliği her oturuma ekliyor.
 - Bitti kriteri: dogfood reposunda (.NET + React) bir haftalık kullanımda doğrulanmamış commit yok; kapı yanlış pozitifi haftada en fazla 1; sabit yük en fazla 700 token; routing eval'i en az 14/15.
+
+#### Dogfood (16–23 Aralık 2026)
+
+- Repo: RateFlow (`ridvanc/rateflow`): .NET 10 API ve React UI. Kurulum:
+  - hızlı test `dotnet test PricingEngine.Tests` (2.347 test, ~45 sn);
+  - UI dosyalarında edit başına `tsc --noEmit` (~7 sn);
+  - paylaşılan kod: migration'lar, DbContext, ServiceDefaults, UI component ve stilleri;
+  - git hook'ları kurulu.
+- Ölçüm script'te tutulur, hafızada değil:
+  - Her blok, atlama ve doğrulanamayan tur ana worktree'deki `.sensei/state/events.jsonl` dosyasına yazılır. Worktree'deki ajanlar da aynı dosyaya yazar.
+  - Yanlış blok: `gate.py fp "<neden>"`.
+  - Hafta sonu: `gate.py report --days 7`. Çıktı: trailer'a göre commit'ler, blok türleri, atlamalar, yanlış pozitif oranı ve iki kriterin geçip geçmediği.
+- Hafta sonunda bakılacaklar:
+  - Yanlış pozitif veren kural varsa kural düzeltilir, tarama kalıbı daraltılır.
+  - `ungated` commit varsa nereden geldiği bulunur: git hook'u eksik bir worktree mi, yoksa başka bir makine mi?
+  - Review eşiği (150 satır) gerçek PR'lara göre ayarlanır.
 
 ### v0.6: kaliteli ekran
 
@@ -266,9 +285,9 @@ Seviyeler: **L1 Kullanır**, **L2 Yapılandırır**, **L3 İnşa eder**, **L4 St
 
 ## Açık kararlar
 
-1. Kapılar varsayılan açık mı olsun? Öneri: `setup` sonrası açık; `.sensei/config.json` yoksa kapalı.
-2. Commit gate hangi diff boyutunda review'u zorunlu tutsun? Öneri: 150 satır ya da paylaşılan kod.
+1. ~~Kapılar varsayılan açık mı olsun?~~ Karar: `setup` sonrası açık; `.sensei/config.json` yoksa her hook hemen çıkar.
+2. Commit gate hangi diff boyutunda review'u zorunlu tutsun? Şimdilik 150 satır ya da paylaşılan kod (`review_threshold_lines`, `shared_paths`); dogfood'dan sonra ayarlanır.
 3. `critic` hangi modelle çalışsın: sonnet mi, haiku mu? Eval karar verir.
-4. v0.5 kırıcı bir değişiklik: eski komutlar için alias tutulsun mu? Öneri: hayır; README'de eşleme tablosu yeter.
+4. ~~Eski komutlar için alias tutulsun mu?~~ Karar: hayır; README'de eşleme tablosu var.
 5. `craft`'ın `paths` ile tetiklenmesi beklendiği gibi çalışıyor mu? Denenecek.
-6. Hook script'leri JSON'u neyle okusun? `jq` macOS'ta varsayılan gelmiyor; bash ve `python3` adayı.
+6. ~~Hook script'leri JSON'u neyle okusun?~~ Karar: tek bir `python3` script'i (3.8+, yalnızca standart kütüphane). `jq` gerekmiyor.

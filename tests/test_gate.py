@@ -92,6 +92,12 @@ class CheckEdit(unittest.TestCase):
         self.assertIn("bad src/app.py", msg["reason"])
         self.assertEqual(r.state()["touched"], ["src/app.py"])
 
+    def test_file_is_relative_to_check_cwd(self):
+        r = Repo({**GREEN, "checks": [{"glob": "web/*.ts", "cwd": "web", "run": "echo got {file}; exit 1"}]})
+        os.makedirs(os.path.join(r.root, "web", "src"))
+        msg = json.loads(r.edit("web/src/a.ts", "x\n")[1])
+        self.assertIn("got src/a.ts", msg["reason"])
+
     def test_green_and_ignored_are_silent(self):
         r = Repo({**GREEN, "checks": [{"glob": "*.py", "run": "true"}]})
         self.assertEqual(r.edit("src/app.py", "x = 2\n")[1], "")
@@ -352,6 +358,38 @@ class Retro(unittest.TestCase):
     def test_off(self):
         r = Repo({**GREEN, "retro": "off"})
         self.assertEqual(json.loads(r.tool("retro")[1]), {"retro": "off"})
+
+
+class Dogfood(unittest.TestCase):
+    def test_report_fp_and_worktree_share_one_log(self):
+        r = Repo(GREEN)
+        r.tool("install-git-hooks")
+        r.write("src/app.py", "x = 2\n")
+        r.write("FAIL", "")
+        sh(r.root, "git", "add", "src/app.py")
+        self.assertEqual(r.hook("pre-bash", {"tool_input": {"command": "git commit -m x"}})[0], 2)
+        self.assertEqual(r.tool("fp", "flaky", "test")[0], 0)
+        sh(r.root, "git", "commit", "-q", "-m", "skip", env=r.env({"SENSEI_SKIP": "1"}))
+
+        wt = os.path.join(r.root, ".home", "wt")
+        sh(r.root, "git", "worktree", "add", "-q", wt, "-b", "side")
+        with open(os.path.join(wt, "src", "app.py"), "w") as f:
+            f.write("console.log(1)\n")
+        sh(wt, "git", "add", "-A")
+        p = subprocess.run([sys.executable, GATE, "pre-bash"], cwd=wt, env=r.env({}),
+                           input=json.dumps({"cwd": wt, "tool_input": {"command": "git commit -m y"}}).encode(),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(p.returncode, 2)
+
+        rep = json.loads(r.tool("report")[1])
+        self.assertEqual(rep["blocks"]["commit"], 2)
+        self.assertEqual(rep["commit_block_kinds"], {"tests_red": 1, "debug": 1})
+        self.assertEqual(rep["skips"], 1)
+        self.assertEqual(rep["commits"]["skipped"], 1)
+        self.assertEqual(rep["false_positives"], [{"detail": "flaky test", "kinds": ["tests_red"]}])
+        self.assertEqual(rep["false_positive_rate"], 0.5)
+        self.assertFalse(rep["criteria"]["no unverified commits"])
+        self.assertTrue(rep["criteria"]["false positives <= 1/week"])
 
 
 if __name__ == "__main__":

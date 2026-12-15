@@ -18,6 +18,8 @@ One script, many entry points:
     install-git-hooks   install the git hooks (--append to add to existing ones)
     mark-review         record that the staged diff was reviewed
     expect-red          the reproduction test is red on purpose (fix flow), for this tree only
+    fp [reason]         mark the latest gate block as a false positive
+    report [--days N]   dogfood report: commits by trailer, blocks, skips, false positives
     status              gate state and 30-day trailer counts
     retro               facts for the retro at the end of /sensei:ship; --log appends to the journal
 
@@ -112,10 +114,35 @@ def save_state(root, st):
     os.replace(tmp, path)
 
 
-def bump(st, event):
-    """Count gate events for the current task; the retro reads them."""
+def main_root(root):
+    """The main worktree: the event log is shared by all worktrees of a repo."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    if common and os.path.basename(common) == ".git":
+        return os.path.dirname(common)
+    return root
+
+
+def log_event(root, event, detail="", kinds=None):
+    """Append to .sensei/state/events.jsonl in the main worktree. Never raises."""
+    try:
+        d = state_dir(main_root(root))
+        rec = {"ts": int(time.time()), "event": event, "branch": git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()}
+        if kinds:
+            rec["kinds"] = kinds
+        if detail:
+            rec["detail"] = clip(detail, 300)
+        with open(os.path.join(d, "events.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def bump(st, event, root=None, detail="", kinds=None):
+    """Count gate events for the current task (the retro reads them) and log them."""
     ev = st.setdefault("events", {})
     ev[event] = ev.get(event, 0) + 1
+    if root:
+        log_event(root, event, detail, kinds)
 
 
 def read_stdin_json():
@@ -171,7 +198,9 @@ def run(root, spec, timeout, file=None):
     """Run a configured command. Returns (status, output) with status green|red|env."""
     cmd, sub = command_spec(spec)
     if file is not None:
-        cmd = cmd.replace("{file}", shlex.quote(file))
+        # {file} is relative to where the command runs.
+        rel = os.path.relpath(os.path.join(root, file), os.path.join(root, sub)) if sub else file
+        cmd = cmd.replace("{file}", shlex.quote(rel))
     try:
         p = subprocess.run(
             cmd, shell=True, cwd=os.path.join(root, sub),
@@ -361,7 +390,7 @@ def cmd_check_edit(inp):
             continue
         status, out = run(root, chk, timeout_for(cfg, "check", 60), file=rel)
         if status == "red":
-            bump(st, "edit_red")
+            bump(st, "edit_red", root, rel)
             save_state(root, st)
             cmd, _ = command_spec(chk)
             print(json.dumps({
@@ -399,11 +428,11 @@ def cmd_stop(inp):
         elif st.get("blocks", 0) >= MAX_BLOCKS or sig == st.get("accepted_red"):
             st["unverified"] = {"tree": fingerprint(root), "ts": int(time.time()), "reason": "tests red"}
             st["accepted_red"] = sig
-            bump(st, "unverified")
+            bump(st, "unverified", root, "tests red")
             msg = {"systemMessage": "sensei: fast tests are still red; this change is unverified."}
         else:
             st["blocks"] = st.get("blocks", 0) + 1
-            bump(st, "stop_block")
+            bump(st, "stop_block", root, tail(detail, 3))
             _, spec = fast_test(cfg)
             msg = {
                 "decision": "block",
@@ -412,7 +441,7 @@ def cmd_stop(inp):
                           % (command_spec(spec)[0], detail),
             }
     elif status == "env":
-        bump(st, "unverified")
+        bump(st, "unverified", root, "environment: " + tail(detail, 2))
         msg = {"systemMessage": "sensei: could not verify (environment): " + clip(detail, 300)}
     save_state(root, st)
     if msg:
@@ -602,6 +631,20 @@ def commit_problems(root, cfg, all_tracked=False):
     return problems
 
 
+KINDS = [("test weakened", "test_weakened"), ("silencer", "silencer"), ("empty catch", "empty_catch"),
+         ("debug leftover", "debug"), ("possible secret", "secret"), ("fast tests are red", "tests_red"),
+         ("cannot verify", "env"), ("need a review", "review")]
+
+
+def problem_kinds(problems):
+    out = []
+    for p in problems:
+        for needle, kind in KINDS:
+            if needle in p and kind not in out:
+                out.append(kind)
+    return out
+
+
 def report(problems):
     head = "sensei commit gate: %d problem(s)." % len(problems)
     body = "\n".join("- " + p for p in problems)
@@ -627,7 +670,7 @@ def cmd_pre_bash(inp):
     problems = commit_problems(root, cfg, all_tracked)
     if problems:
         st = load_state(root)
-        bump(st, "commit_block")
+        bump(st, "commit_block", root, problems[0].splitlines()[0], problem_kinds(problems))
         save_state(root, st)
         sys.stderr.write(report(problems) + "\n")
         return 2
@@ -643,6 +686,7 @@ def cmd_git_pre_commit(_args):
         return 0
     problems = commit_problems(root, cfg)
     if problems:
+        log_event(root, "commit_block", problems[0].splitlines()[0], problem_kinds(problems))
         sys.stderr.write(report(problems) + "\n")
         return 1
     return 0
@@ -659,6 +703,7 @@ def cmd_git_prepare_msg(args):
         return 0
     if skipping():
         value = "skipped"
+        log_event(root, "skip")
     else:
         st = load_state(root)
         green = st.get("green") or {}
@@ -801,9 +846,11 @@ def cmd_detect(_args):
     for pkg in pkgs[:6]:
         try:
             with open(os.path.join(root, pkg), encoding="utf-8") as f:
-                scripts = (json.load(f).get("scripts") or {})
+                meta = json.load(f)
         except (OSError, ValueError):
             continue
+        scripts = meta.get("scripts") or {}
+        deps = {**(meta.get("dependencies") or {}), **(meta.get("devDependencies") or {})}
         sub = os.path.dirname(pkg)
         pm = "pnpm" if os.path.exists(os.path.join(root, sub, "pnpm-lock.yaml")) else \
             "yarn" if os.path.exists(os.path.join(root, sub, "yarn.lock")) else "npm"
@@ -817,8 +864,13 @@ def cmd_detect(_args):
                     spec = "%s run %s" % (pm, n) if not (pm == "npm" and n == "test") else "npm test"
                     found["commands"].setdefault(prefix + key, {"run": spec, "cwd": sub} if sub else spec)
                     break
-        if has(os.path.join(sub, "tsconfig*.json") if sub else "tsconfig*.json"):
-            found["checks"].append({"glob": "*.ts,*.tsx", "run": "npx --no-install eslint {file}", "cwd": ""})
+        scope = (sub + "/") if sub else ""
+        globs = "%s*.ts,%s*.tsx" % (scope, scope)
+        check = {"glob": globs, "cwd": sub} if sub else {"glob": globs}
+        if "eslint" in deps:
+            found["checks"].append({**check, "run": "npx --no-install eslint {file}"})
+        elif has(os.path.join(sub, "tsconfig*.json") if sub else "tsconfig*.json"):
+            found["checks"].append({**check, "run": "npx --no-install tsc --noEmit -p ."})
 
     slns = has("*.sln") + has("*.slnx") + has("*/*.sln")
     if slns or has("*.csproj") or has("*/*.csproj") or has("*/*/*.csproj"):
@@ -826,7 +878,8 @@ def cmd_detect(_args):
         found["stack"].append(".net")
         found["commands"].setdefault("build", ("dotnet build %s" % target).strip())
         found["commands"].setdefault("test", ("dotnet test %s" % target).strip())
-        found["checks"].append({"glob": "*.cs", "run": "dotnet format whitespace %s --verify-no-changes --include {file}" % target})
+        found["notes"].append("no per-file .cs check: dotnet format loads the whole solution (slow); "
+                              "the fast test's build catches compile errors")
     if "pyproject.toml" in ls or "setup.py" in ls:
         found["stack"].append("python")
         found["commands"].setdefault("test", "python3 -m pytest -q")
@@ -947,6 +1000,91 @@ def cmd_retro(args):
     return 0
 
 
+def read_events(root, since):
+    path = os.path.join(main_root(root), ".sensei", "state", "events.jsonl")
+    out = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("ts", 0) >= since:
+                    out.append(e)
+    except OSError:
+        pass
+    return out
+
+
+def cmd_fp(args):
+    """Mark the latest gate block as a false positive, with a reason."""
+    root = repo_root(".")
+    if not root or not load_config(root):
+        print("sensei is not set up here", file=sys.stderr)
+        return 1
+    blocks = [e for e in read_events(root, 0) if e["event"] in ("commit_block", "stop_block", "edit_red")]
+    if not blocks:
+        print("no gate block to mark", file=sys.stderr)
+        return 1
+    last = blocks[-1]
+    log_event(root, "fp", " ".join(args) or "no reason given", [str(last["ts"])] + last.get("kinds", []))
+    print("marked as false positive: %s %s" % (last["event"], last.get("detail", "")[:80]))
+    return 0
+
+
+def cmd_report(args):
+    """Dogfood report: is the gate doing its job, and how often is it wrong?"""
+    root = repo_root(".")
+    if not root or not load_config(root):
+        print(json.dumps({"setup": False}))
+        return 0
+    days = int(args[args.index("--days") + 1]) if "--days" in args else 7
+    since = int(time.time()) - days * 86400
+    events = read_events(root, since)
+
+    def count(name):
+        return sum(1 for e in events if e["event"] == name)
+
+    kinds = {}
+    for e in events:
+        if e["event"] == "commit_block":
+            for k in e.get("kinds", []):
+                kinds[k] = kinds.get(k, 0) + 1
+
+    commits = {"gated": 0, "skipped": 0, "ungated": 0}
+    log = git(root, "log", "--all", "--since=%d.days" % days, "--no-merges",
+              "--format=%x1e%h %(trailers:key=" + TRAILER + ",valueonly)")
+    ungated = []
+    for entry in log.split("\x1e")[1:]:
+        sha, _, v = entry.strip().partition(" ")
+        v = v.strip()
+        key = "skipped" if v == "skipped" else "gated" if v else "ungated"
+        commits[key] += 1
+        if key == "ungated":
+            ungated.append(sha)
+
+    fps = [e for e in events if e["event"] == "fp"]
+    blocks = count("commit_block") + count("stop_block") + count("edit_red")
+    criteria = {
+        "no unverified commits": commits["ungated"] == 0 and commits["skipped"] == 0,
+        "false positives <= 1/week": len(fps) <= max(1, days // 7),
+    }
+    print(json.dumps({
+        "days": days,
+        "commits": commits,
+        "ungated_commits": ungated[:10],
+        "blocks": {"commit": count("commit_block"), "stop": count("stop_block"), "edit": count("edit_red")},
+        "commit_block_kinds": kinds,
+        "unverified_turns": count("unverified"),
+        "skips": count("skip"),
+        "false_positives": [{"detail": e.get("detail"), "kinds": e.get("kinds", [])[1:]} for e in fps],
+        "false_positive_rate": round(len(fps) / blocks, 2) if blocks else 0,
+        "criteria": criteria,
+    }, indent=1, ensure_ascii=False))
+    return 0
+
+
 HOOKS = {
     "session-start": cmd_session_start,
     "check-edit": cmd_check_edit,
@@ -962,6 +1100,8 @@ TOOLS = {
     "detect": cmd_detect,
     "retro": cmd_retro,
     "expect-red": cmd_expect_red,
+    "fp": cmd_fp,
+    "report": cmd_report,
 }
 
 

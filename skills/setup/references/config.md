@@ -50,6 +50,7 @@ What the gates do:
 - **Edit**: runs matching `checks` on the edited file. Silent when green.
 - **Stop**: if code changed since the last green run, runs `test_fast`. Red: blocks the turn with the last 20 lines, at most twice per turn, then marks the change unverified. The same failure in the next turn is not blocked again.
 - **Commit** (PreToolUse on `git commit`, and the git `pre-commit` hook): scans the staged diff for weakened tests, silencers without a reason comment, empty catches, debug leftovers and secrets; makes sure `test_fast` is green for the current tree; needs a review mark (`gate.py mark-review`) for large or shared changes.
+- **Log**: every block, skip and unverified turn goes to `.sensei/state/events.jsonl` in the main worktree, shared by all worktrees. `gate.py fp "<reason>"` marks the latest block as a false positive; `gate.py report [--days N]` summarizes the period.
 - **Trailer**: `prepare-commit-msg` adds `Sensei-Verified: build,test[,review]`, or `skipped` when `SENSEI_SKIP=1`.
 
 A silencer passes with a reason on the same line (`// eslint-disable-next-line no-console -- CLI prints to stdout`) or on a comment line right above it. `sensei-allow` on a line passes any scan rule for that line.
