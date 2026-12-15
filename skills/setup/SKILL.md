@@ -13,7 +13,7 @@ Talk to the user in their language. Write files in English. The user is a mid or
 
 `GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
 
-With an argument, run only that part: `profile` (step 1), `gates` (steps 2–4), `audit` (step 6).
+With an argument, run only that part: `profile` (step 1), `gates` (steps 2–4), `ui` (step 5b), `audit` (step 6).
 
 ## 0. Where are we
 
@@ -39,7 +39,7 @@ Run the fast test once now and time it. If it is red **before** any change, stop
 ## 3. Write config
 
 - `.sensei/config.json` as in `references/config.md`.
-- `.sensei/.gitignore` with `state/` and `now/`.
+- `.sensei/.gitignore` with `state/`, `now/` and `look/*/` (screenshots; the look specs stay).
 - Tell the user `.sensei/config.json` is meant to be committed, so the team gets the same gates.
 
 ## 4. Git hooks
@@ -53,6 +53,10 @@ If it reports existing hooks (exit 3, for example husky or lefthook), show which
 Run only the mechanical checks of `references/checkup.md` (its step 2) on CLAUDE.md and `.claude/`. Fix safe mechanical problems with the user's OK. Mention that `/sensei:do check my Claude setup` runs the full checkup.
 
 If CLAUDE.md has no build and test commands, offer to add the confirmed ones in two lines.
+
+## 5b. UI map
+
+If the repo has a user interface, follow `references/ui.md`: it writes `.sensei/ui.md` and the golden screen, so every new screen starts from the product's own components. Ask first if the user wants to skip it for now; `/sensei:setup ui` runs it later.
 
 ## 6. Audit
 

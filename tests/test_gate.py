@@ -48,7 +48,7 @@ class Repo:
 
     def env(self, extra):
         e = {k: v for k, v in os.environ.items() if k != "SENSEI_SKIP"}
-        e.update({"SENSEI_HOME": self.home, **extra})
+        e.update({"SENSEI_HOME": self.home, "SENSEI_GATE": os.path.realpath(GATE), **extra})
         return e
 
     def hook(self, name, payload, **env):
@@ -97,6 +97,22 @@ class CheckEdit(unittest.TestCase):
         os.makedirs(os.path.join(r.root, "web", "src"))
         msg = json.loads(r.edit("web/src/a.ts", "x\n")[1])
         self.assertIn("got src/a.ts", msg["reason"])
+
+    def test_consistency_hint_on_ui_edit(self):
+        r = Repo({**GREEN, "token_paths": ["web/tokens/*"]})
+        msg = json.loads(r.edit("web/A.tsx", "<div style={{color: '#ff0000'}} className='w-[37px]'/>\n")[1])
+        ctx = msg["hookSpecificOutput"]["additionalContext"]
+        for k in ("raw hex color", "inline style", "arbitrary value"):
+            self.assertIn(k, ctx)
+        self.assertEqual(r.edit("web/tokens/c.tsx", "const red = '#ff0000'\n")[1], "")
+        self.assertEqual(r.edit("web/B.tsx", "<a href='#top'>x</a>\n")[1], "")
+
+    def test_consistency_block_mode_in_commit(self):
+        r = Repo({**GREEN, "consistency": "block"})
+        r.write("web/A.tsx", "<div style={{x: 1}}/>\n")
+        code, _, err = r.hook("pre-bash", {"tool_input": {"command": "git add -A && git commit -m x"}})
+        self.assertEqual(code, 2)
+        self.assertIn("inline style", err)
 
     def test_green_and_ignored_are_silent(self):
         r = Repo({**GREEN, "checks": [{"glob": "*.py", "run": "true"}]})
@@ -390,6 +406,69 @@ class Dogfood(unittest.TestCase):
         self.assertEqual(rep["false_positive_rate"], 0.5)
         self.assertFalse(rep["criteria"]["no unverified commits"])
         self.assertTrue(rep["criteria"]["false positives <= 1/week"])
+
+
+class TestValidity(unittest.TestCase):
+    def setUp(self):
+        self.r = Repo({"commands": {"test_fast": "python3 -m unittest discover -s tests -q"}})
+        r = self.r
+        r.write("calc.py", "def add(a, b):\n    return a - b\n")
+        r.write("tests/test_app.py", "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n")
+        r.write("tests/__init__.py", "")
+        sh(r.root, "git", "add", "-A")
+        sh(r.root, "git", "commit", "-q", "-m", "base")
+        self.base = sh(r.root, "git", "rev-parse", "HEAD").strip()
+        r.write("calc.py", "def add(a, b):\n    return a + b\n")
+
+    def validity(self):
+        code, out, _ = self.r.tool("test-validity", "--base", self.base, PYTHONPATH=self.r.root)
+        return code, json.loads(out)
+
+    def test_valid_when_new_test_fails_on_base(self):
+        self.r.write("tests/test_calc.py", "import unittest\nfrom calc import add\nclass C(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n")
+        code, out = self.validity()
+        self.assertEqual(out["tests"], ["tests/test_calc.py"])
+        self.assertTrue(out["verdict"].startswith("valid"), out)
+        self.assertEqual(code, 0)
+        self.assertEqual(sh(self.r.root, "git", "worktree", "list").count("\n"), 1)
+
+    def test_suspect_when_new_test_passes_on_base(self):
+        self.r.write("tests/test_calc.py", "import unittest\nfrom calc import add\nclass C(unittest.TestCase):\n    def test_zero(self):\n        self.assertEqual(add(0, 0), 0)\n")
+        code, out = self.validity()
+        self.assertTrue(out["verdict"].startswith("suspect"), out)
+        self.assertEqual(code, 1)
+
+
+class SubagentStop(unittest.TestCase):
+    def test_agent_blocked_with_agent_wording(self):
+        r = Repo(GREEN)
+        r.write("FAIL", "")
+        r.edit("src/app.py", "x = 2\n")
+        msg = json.loads(r.hook("subagent-stop", {"stop_hook_active": False})[1])
+        self.assertEqual(msg["decision"], "block")
+        self.assertIn("final report", msg["reason"])
+        self.assertEqual(json.loads(r.tool("report")[1])["blocks"]["agent"], 1)
+
+
+class Metrics(unittest.TestCase):
+    def test_journal_and_defects(self):
+        r = Repo(GREEN)
+        repo = os.path.basename(r.root)
+        today = datetime.date.today().isoformat()
+        r.write(".home/journal.md", "\n".join([
+            "%s | %s | fix | small | build,test | 1000 | x" % (today, repo),
+            "%s | %s | feature | large | ungated | 3000 | y" % (today, repo),
+            "%s | %s | note | Track B | z" % (today, repo),
+            "2000-01-01 | %s | fix | small | build,test | 9 | old" % repo,
+            "%s | other | fix | small | build,test | 5 | other repo" % today,
+        ]) + "\n")
+        r.write(".sensei/defects.md", "# Defects\n\n## %s: NaN\n- Introduced: abc (gated)\n- Guard: lint rule: x\n\n## %s: crash\n- Introduced: def (ungated)\n- Guard: none\n" % (today, today))
+        m = json.loads(r.tool("metrics")[1])
+        self.assertEqual(m["work"], 2)
+        self.assertEqual(m["verified_rate"], 0.5)
+        self.assertEqual(m["tokens_per_work"], 2000)
+        self.assertEqual(m["escaped_bugs"], {"gated": 1, "skipped": 0, "ungated": 1})
+        self.assertEqual(m["escaped_with_new_guard"], 1)
 
 
 if __name__ == "__main__":

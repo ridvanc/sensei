@@ -12,7 +12,7 @@ Talk to the user in their language. Keep the user in the loop at the two points 
 
 ## 0. Size it
 
-If the bug is trivial and obvious (a typo, a wrong constant, an off-by-one with a clear line), say so. Take the short path: fix, add a regression test, done. Otherwise follow every step.
+If the bug is trivial and obvious (a typo, a wrong constant, a division by zero, an off-by-one with a clear line), say so and take the short path, still in this order: a failing test that shows the bug, then the fix, then the test passes. Otherwise follow every step.
 
 ## 1. Understand
 
@@ -32,6 +32,7 @@ Do not change production code until the bug is reproduced.
 - The gates run the fast tests at the end of each turn. While you stop to show the user the reproduction, mark it as red on purpose: `python3 <plugin root>/hooks/gate.py expect-red` (the plugin root is two levels above this skill's directory). The mark ends with the next edit.
 - If an automated test is not possible (pure layout, environment-specific), write exact manual steps. If the app is running and a browser tool is available, reproduce it there and take a screenshot.
 - If you cannot reproduce it, stop and say what you tried. Ask for the missing input. Do not guess-fix.
+- If you cannot write or run tests in this session, still show the failing test you would add, and say what it asserts, **before** you show any fix. The order is part of the discipline, not a formality.
 
 ## 3. Root cause
 
@@ -65,7 +66,21 @@ The same mistake often lives in more than one place. Search for the pattern: the
 
 If the bug reached end users, check what they saw: a raw error, a blank area, a silent failure? If that experience was poor, propose one small improvement, such as a clear error message or a designed empty state (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Keep it optional and separate from the fix.
 
-## 8. Wrap up
+## 8. Record and guard
+
+Every escaped bug leaves two things behind: a regression test (always, step 5) and an entry in `.sensei/defects.md` (create it if missing, newest first):
+
+```markdown
+## YYYY-MM-DD: <symptom, one line>
+- Introduced: <short sha> (<gated | skipped | ungated>)
+- Missed by: <the layer that should have caught it: no test for this case | review | scan | gate skipped | ungated commit | environment>
+- Regression test: <test name>
+- Guard: <none | lint rule | architecture test | review item | scan pattern | check>: <where>
+```
+
+If the cause is a pattern that can recur (the same wrong assumption in several places, a whole class of input), propose one guard beyond the regression test and add it only on the user's yes: a lint rule, an architecture test, an item in `.sensei/review.md` (the project's own review checklist, read by every `/sensei:ship` review), a principle in `.sensei/taste.md` for UI, or a `checks` entry in `.sensei/config.json`. The same bug class should not escape twice.
+
+## 9. Wrap up
 
 Give a summary ready for the commit message or PR:
 
@@ -74,7 +89,7 @@ Symptom: ...
 Cause: ...
 Fix: ...
 Test: <test name>, fails before, passes after
-Introduced: <commit> (<trailer or 'ungated'>)
+Introduced: <commit> (<trailer or 'ungated'>), recorded in .sensei/defects.md
 Siblings: <none | list, fixed or not>
 Later: <refactors noticed, not done>
 ```

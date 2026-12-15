@@ -28,7 +28,7 @@ Judge what the user sees, not what the code intends:
 
 ## 3. Score
 
-Read `craft-checklist.md` (next to this file). Score each principle that applies 0–2, with evidence. Report the craft score, for example "11/20", and list the gaps:
+Read `craft-checklist.md` (next to this file). Score each principle that applies 0–2, with evidence. Report the craft score, for example "12/22", and list the gaps:
 
 ```
 [P1] Status: "Mapped 94 / 834 (11%)" says nothing about readiness.     (principle 2)
@@ -46,7 +46,7 @@ When fixing:
 - Reuse the product's existing components, tokens and wording. Search for them before creating anything new.
 - Do not change API contracts, stored data or permissions without asking.
 - Keep each round small enough to review. One or two rounds, not a rewrite.
-- After each round, look again (step 2) and re-score. Show before and after: "11/20 → 17/20".
+- After each round, look again (step 2) and re-score. Show before and after: "12/22 → 19/22".
 
 ## 5. Close
 

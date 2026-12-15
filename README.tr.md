@@ -18,9 +18,23 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 - **Doğrulanmamış iş geçemez.** Her edit'ten sonra hızlı bir kontrol koşar. Kod değiştiren bir tur, hızlı testlerinle biter; testi modelin sözü değil, hook koşar. Commit'ler zayıflatılmış test, susturucu, debug artığı ve secret için taranır ve `Sensei-Verified` trailer'ı alır.
 - **Sadece çalışan değil, kullanılan ekranlar.** Kullanıcının işini anlatan bir brief, tüm state'ler, gerçek ekrana bakış ve craft checklist'ine göre bir cila turu.
 - **Her iş bir şey öğretir.** `ship` kısa bir retro ile biter. Retro kapıların topladığı verilerden yazılır: ne iyi gitti, zaman ya da token nereye gitti ve bir dahakine tek değişiklik. Bu değişiklik bir korumaya dönüşebilir.
-- **Token'a özenli.** Oturum başına yaklaşık 270 token sabit yük. Yeşil kapı hiçbir şeye mal olmaz; kırmızı kapı en fazla 20 satır döner.
+- **Token'a özenli.** Oturum başına yaklaşık 400 token sabit yük. Yeşil kapı hiçbir şeye mal olmaz; kırmızı kapı en fazla 20 satır döner.
 
 ## Yenilikler
+
+**0.7.0**: derinlik ve ölçüm.
+- `verifier` ajanı: büyük değişiklikleri yalnızca görev kartı ve diff'e bakarak edge-case testleriyle kırmaya çalışır.
+- Test geçerliliği: yeni testler base commit'te kırmızı, şimdi yeşil olmalı (`gate.py test-validity`).
+- SubagentStop kapısı: worktree'deki ajan kırmızı işi teslim edemez.
+- Kaçan bug'lar, onları kaçıran katmanla birlikte `.sensei/defects.md`'ye yazılır; desen düzeyindeki bug'a koruma eklenir.
+- `do` içinde `refactor` (önce davranışı sabitle) ve `integrate` (paralel worktree branch'lerini birleştir).
+- `/sensei:do`'da metrikler: yapılan iş, doğrulanma oranı, kaçan bug, iş başına token.
+
+**0.6.0**: kullanılan ekranlar.
+- `setup` ürünün UI yapı taşlarını `.sensei/ui.md`'ye çıkarır ve bir altın ekran tutar.
+- Look script'i her state'i sahte API cevaplarıyla çizer; console hatası, taşma ve erişilebilirliği model token'ı harcamadan kontrol eder.
+- `critic` ajanı ekran görüntülerini kodu görmeden brief'e göre puanlar; en fazla iki cila turu.
+- Playwright state spec'i kanıt olarak repoda kalır. Ham renk, inline style ve keyfi değerler için tutarlılık kontrolü. Craft checklist'ine erişilebilirlik eklendi.
 
 **0.5.0**: üç komut ve kapılar. Kırıcı bir sürüm.
 - `/sensei:setup`, `/sensei:do` ve `/sensei:ship`, 0.4'teki 12 komutun yerini alıyor ([eşleme](#eski-komutlar)).
@@ -54,6 +68,7 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 ## 1. Gereksinimler
 
 - Plugin destekli **Claude Code**: terminal, IDE eklentileri ya da masaüstü uygulaması.
+- Yalnızca ekran hattının look adımı için projede **Node ve Playwright**. Yoksa craft state'leri koddan çıkarır.
 - Hook'lar için **python3** (3.8 ya da üstü). Xcode komut satırı araçları kurulu macOS'ta ve çoğu Linux dağıtımında hazır gelir. Windows'ta Python kurulu WSL ya da Git Bash kullan.
 - **git**. Kapılar yalnızca git repolarında çalışır.
 
@@ -117,14 +132,15 @@ Repo başına bir kez, yaklaşık beş dakika:
 | Dediğin… | Akış |
 |---|---|
 | stack trace, "X NaN gösteriyor", "çalışmıyor" | **fix**: kırmızı testle yeniden üret, kök neden, en küçük düzeltme, regresyon testi, aynı bug başka yerde var mı |
-| "ayarlar sayfası ekle" | **craft, yeni**: brief (en fazla dört soru, tahminler hazır), ürünün var olan component'leriyle kurulum, tüm state'ler, ekrana bakış, bir cila turu |
+| "ayarlar sayfası ekle" | **craft, yeni**: brief (en fazla dört soru, tahminler hazır), ürünün component'leriyle kurulum (`.sensei/ui.md`), tüm state'leri look script'i çizer, critic puanlar, en fazla iki cila turu, kanıt olarak state spec'i |
 | "faturalar tablosuna export butonu ekle" | **craft, değişiklik**: aynısı, üstüne bugünkü akış ve bozulmaması gerekenler |
 | "bu ekranı beğenmiyorum" | **craft, redesign**: 2-3 wireframe yönü, adım adım yeniden kurma |
 | "çalışıyor ama kaba" | **craft, cila**: craft skoru ve bir iki tur |
 | "onunki neden benimkinden iyi" | **craft, karşılaştırma** |
 | "önce neyi düzelteyim" | **audit** |
 | "hook'um çalışmıyor" | Claude kurulumunun **checkup**'ı |
-| "refactor…" | **direkt**, önce davranış testlerle sabitlenir |
+| "refactor…" | **refactor**: davranış testlerle sabitlenir, sonra küçük adımlar |
+| "ajanların worktree'lerini birleştir" | **integrate**: önce çakışmalar, sonra entegrasyon branch'ine tek tek merge |
 | küçük ya da diğer her şey | **direkt**, tören yok |
 
 Süreci atlamak için "just do it" de. Kapılar yine çalışır.
@@ -136,13 +152,13 @@ Orta ve büyük işlerde `do`, `.sensei/now/<branch>.md` dosyasına üç satırl
 `/sensei:ship` işi bitirir:
 
 1. Bu işe ait olanı stage'ler, geri kalanı ayırmayı önerir.
-2. Diff'in boyutuna göre review yapar: küçük diff'te commit taraması yeter; orta ve büyük diff'te tam review (doğruluk, AI kodu hataları, etki alanı, testler, craft).
+2. Diff'in boyutuna göre review yapar: küçük diff'te commit taraması yeter; orta diff'te tam review (doğruluk, AI kodu hataları, etki alanı, testler, craft); büyük diff önce edge-case testleri yazan `verifier` ajanına gider ve yeni testlerin base commit'te kırmızı olduğu kontrol edilir.
 3. Tam testi ve tanımlı diğer komutları koşar.
 4. Commit kapısından geçerek commit'ler.
 5. PR açıklamasını yazar; push etmeden ya da PR açmadan önce sorar.
 6. Retro'yu koşar.
 
-Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanmamış dosyalar, son 30 gündeki doğrulanmış commit'ler ve tek bir sonraki adım.
+Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanmamış dosyalar, doğrulanmış commit'ler, kapı blokları ve yanlış pozitifler, yapılan iş, kaçan bug'lar, iş başına token ve tek bir sonraki adım.
 
 <a id="eski-komutlar"></a>
 **0.4'ten geçenler için:**
@@ -162,9 +178,11 @@ Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanma
 | Kapı | Ne zaman | Ne yapar |
 |---|---|---|
 | Edit kontrolü | her Edit ya da Write sonrası | Eşleşen dosya kontrollerini koşar. Kırmızı kontrol son 20 satırı Claude'a döner. |
+| Ajan | bir subagent bitirirken, çoğunlukla kendi worktree'sinde | Aynı kontrol: ajan kırmızı işi teslim edemez. |
 | Doğrulama | Claude kod değiştiren bir turu bitirirken | Bu ağaç daha önce geçmediyse hızlı testi koşar. Kırmızıysa Claude çalışmaya devam eder, turda en fazla iki kez; sonra değişiklik doğrulanmamış olarak işaretlenir. Veritabanı ya da servis kapalıysa sonuç kırmızı değil "doğrulanamadı" olarak raporlanır. |
 | Commit | `git commit` sırasında, Claude'dan da terminalden de | Stage'lenmiş diff'i tarar, bu ağaç için hızlı testin yeşil olduğundan emin olur, büyük ya da paylaşılan değişiklikte review ister. |
 | Trailer | git hook'larıyla her commit'te | `Sensei-Verified: build,test,review` ya da `skipped`. |
+| Tutarlılık | bir UI dosyası düzenlendikten sonra | Token dosyaları dışındaki ham hex renkleri, inline style'ları ve keyfi değerleri (`w-[37px]`) gösterir. Varsayılan olarak ipucudur; `"consistency": "block"` commit kuralına çevirir. |
 
 Commit taraması şunları bloklar:
 - **zayıflatılmış testler**: assertion kaybeden test dosyası, yeni `.skip(` / `.only(` / `[Ignore]` / `Skip =`, silinen test dosyası, aynı anda üçten fazla snapshot güncellemesi;
@@ -208,6 +226,10 @@ Seviyeler: L1 kullanır, L2 yapılandırır, L3 inşa eder, L4 ekip için standa
 | `~/.claude/sensei/journal.md` | Retro satırları ve koç notları | Hayır: kişisel |
 | `.sensei/config.json` | Komutlar, kontroller, kapı ayarları | **Evet**: ekip aynı kapılarla çalışır |
 | `.sensei/taste.md` | Projenin kalite çıtası | **Evet** |
+| `.sensei/ui.md`, `.sensei/ref/` | UI yapı taşları ve altın ekran | **Evet** |
+| `.sensei/defects.md` | Kaçan bug'lar: nereden geldi, hangi katman kaçırdı, hangi koruma eklendi | **Evet** |
+| `.sensei/review.md` | Kaçan bug'lardan sonra eklenen proje review maddeleri | **Evet** |
+| `.sensei/look/` | Look spec'leri (commit'lenir) ve ekran görüntüleri (ignore) | Yalnızca spec'ler |
 | `.sensei/audit.md` | Son audit | İsteğe bağlı |
 | `.sensei/briefs/` | Brief'ler | İsteğe bağlı |
 | `.sensei/now/` | Görev kartları, branch başına bir tane | Hayır (setup ignore eder) |
@@ -296,7 +318,7 @@ Python 3.8 ya da üstünü kur ve `python3`'ün Claude Code'un gördüğü PATH'
 Hayır. sensei Markdown talimatları ve yalnızca standart kütüphaneyi kullanan tek bir Python script'inden oluşur. Ağ çağrısı yapmaz. Komutların yerelde, senin kullanıcınla koşar.
 
 **Maliyeti ne?**
-Skill açıklamaları için oturum başına yaklaşık 270 token, artı kısa bir oturum başı özeti (en fazla ~1.600 karakter). Yeşil kapı hiçbir şeye mal olmaz. Kırmızı kapı en fazla 20 satır döner.
+Skill ve ajan açıklamaları için oturum başına yaklaşık 400 token, artı kısa bir oturum başı özeti (en fazla ~1.600 karakter). Yeşil kapı hiçbir şeye mal olmaz. Kırmızı kapı en fazla 20 satır döner.
 
 **.NET, Java, Python, Go ile çalışıyor mu?**
 Evet. Komutlar setup sırasında repodan gelir. Setup .NET, Node, Python, Go ve Rust'ı kendisi tanır; diğerlerini sen yazarsın.

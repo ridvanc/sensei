@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: coach-silent
+tags: [behavior]
+runs: 1
+execution:
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: "/sensei:do fix the typo 'recieve' in README.md"
+context:
+  scaffold_script: scaffold.sh

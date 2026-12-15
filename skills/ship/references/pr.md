@@ -11,4 +11,4 @@ Draft it, ready to paste. Fill "What and why" from the task card, "Risk" from th
 <before and after, needed if UI changed>
 ```
 
-Keep it short: a reviewer reads it in under a minute. If UI changed, attach before and after screenshots; without them, say which screens to open.
+Keep it short: a reviewer reads it in under a minute. If UI changed, list the screenshots in `.sensei/look/<screen>/` (one per state) and the state spec file, and ask the user to drag the images into the PR; without them, say which screens to open.

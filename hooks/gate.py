@@ -7,6 +7,7 @@ One script, many entry points:
     session-start   SessionStart: profile summary, quality bar, active task card
     check-edit      PostToolUse Edit|Write|MultiEdit: fast per-file check
     stop            Stop: run the fast tests if files changed since the last green run
+    subagent-stop   SubagentStop: the same for a subagent, often in its own worktree
     pre-bash        PreToolUse Bash: commit gate when the command is `git commit`
 
   git hooks (installed by /sensei:setup):
@@ -19,6 +20,8 @@ One script, many entry points:
     mark-review         record that the staged diff was reviewed
     expect-red          the reproduction test is red on purpose (fix flow), for this tree only
     fp [reason]         mark the latest gate block as a false positive
+    test-validity       new tests must fail on the base commit and pass now (--base <ref>)
+    metrics [--days N]  work, verified rate, escaped bugs (gated/ungated), tokens per work
     report [--days N]   dogfood report: commits by trailer, blocks, skips, false positives
     status              gate state and 30-day trailer counts
     retro               facts for the retro at the end of /sensei:ship; --log appends to the journal
@@ -398,7 +401,54 @@ def cmd_check_edit(inp):
                 "reason": "sensei check failed for %s (%s):\n%s" % (rel, cmd, tail(out)),
             }))
             return 0
+
+    issues = consistency_issues(rel, added_lines(root, rel), cfg)
+    if issues and consistency_mode(cfg) != "off":
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": "sensei consistency (%s): use the product's tokens and components "
+                                 "instead:\n%s" % (rel, "\n".join("- " + i for i in issues[:5])),
+        }}))
     return 0
+
+
+UI_FILE = re.compile(r"\.(tsx|jsx|vue|svelte)$")
+CONSISTENCY = [
+    (re.compile(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b"), "raw hex color"),
+    (re.compile(r"\bstyle=\{\{"), "inline style"),
+    (re.compile(r"\b[a-z][a-z0-9-]*-\[[^\]\s]+\]"), "arbitrary value"),
+]
+
+
+def consistency_mode(cfg):
+    return str(cfg.get("consistency", "warn")).lower()
+
+
+def consistency_issues(path, lines, cfg):
+    """Raw hex colors, inline styles and arbitrary values in UI files, outside token files."""
+    if not UI_FILE.search(path) or matches(path, cfg.get("token_paths", [])):
+        return []
+    out = []
+    for line in lines:
+        if "sensei-allow" in line:
+            continue
+        for rx, name in CONSISTENCY:
+            m = rx.search(line)
+            if m:
+                out.append("%s `%s`" % (name, m.group(0)))
+    return out
+
+
+def added_lines(root, rel):
+    """Lines this file adds against HEAD; the whole file when it is new."""
+    if git(root, "ls-files", "--error-unmatch", "--", rel).strip():
+        diff = git(root, "diff", "-U0", "HEAD", "--", rel)
+        return [l[1:] for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")]
+    try:
+        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
 
 
 # ---------------------------------------------------------------- stop
@@ -408,10 +458,16 @@ def red_signature(out):
     return hashlib.sha256(re.sub(r"\d+", "", out).encode()).hexdigest()[:12]
 
 
-def cmd_stop(inp):
+def cmd_subagent_stop(inp):
+    """A subagent (often in its own worktree) may not hand back red work."""
+    return cmd_stop(inp, agent=True)
+
+
+def cmd_stop(inp, agent=False):
     root = repo_root(inp.get("cwd"))
     cfg = load_config(root) if root else None
-    if not cfg or skipping() or (cfg.get("gates") or {}).get("stop") is False:
+    gate_key = "agent" if agent else "stop"
+    if not cfg or skipping() or (cfg.get("gates") or {}).get(gate_key) is False:
         return 0
     st = load_state(root)
     if not st.get("touched"):
@@ -432,13 +488,14 @@ def cmd_stop(inp):
             msg = {"systemMessage": "sensei: fast tests are still red; this change is unverified."}
         else:
             st["blocks"] = st.get("blocks", 0) + 1
-            bump(st, "stop_block", root, tail(detail, 3))
+            bump(st, "agent_block" if agent else "stop_block", root, tail(detail, 3))
             _, spec = fast_test(cfg)
             msg = {
                 "decision": "block",
                 "reason": "sensei: `%s` is red after your changes. Fix the cause (do not weaken "
-                          "or skip tests), or tell the user why it cannot pass.\n%s"
-                          % (command_spec(spec)[0], detail),
+                          "or skip tests), or %s why it cannot pass.\n%s"
+                          % (command_spec(spec)[0],
+                             "say in your final report" if agent else "tell the user", detail),
             }
     elif status == "env":
         bump(st, "unverified", root, "environment: " + tail(detail, 2))
@@ -561,6 +618,9 @@ def scan(diff, cfg):
                     problems.append("possible secret: %s: %s...%s" % (path, v[:4], v[-2:]))
                     break
             prev = line
+        if consistency_mode(cfg) == "block":
+            for issue in consistency_issues(path, f["added"], cfg):
+                problems.append("consistency: %s: %s" % (path, issue))
     if snaps > 3:
         problems.append("test weakened: %d snapshot files updated at once" % snaps)
     return problems
@@ -633,7 +693,7 @@ def commit_problems(root, cfg, all_tracked=False):
 
 KINDS = [("test weakened", "test_weakened"), ("silencer", "silencer"), ("empty catch", "empty_catch"),
          ("debug leftover", "debug"), ("possible secret", "secret"), ("fast tests are red", "tests_red"),
-         ("cannot verify", "env"), ("need a review", "review")]
+         ("cannot verify", "env"), ("need a review", "review"), ("consistency", "consistency")]
 
 
 def problem_kinds(problems):
@@ -799,8 +859,11 @@ def cmd_install_git_hooks(args):
     hooks_dir = hooks_dir if os.path.isabs(hooks_dir) else os.path.join(root, hooks_dir)
     os.makedirs(hooks_dir, exist_ok=True)
     me = os.path.realpath(__file__)
-    find = ('g=%s; [ -f "$g" ] || g=$(ls -d "$HOME"/.claude/plugins/cache/*/sensei/*/hooks/gate.py '
-            '2>/dev/null | sort -V | tail -n1)' % shlex.quote(me))
+    # $SENSEI_GATE first (tests, dev), then the newest installed sensei so plugin updates reach
+    # the git hooks, then the path this was installed from.
+    find = ('g="${SENSEI_GATE:-}"; [ -f "$g" ] || '
+            'g=$(ls -d "$HOME"/.claude/plugins/cache/*/sensei/*/hooks/gate.py 2>/dev/null | sort -V | tail -n1); '
+            '[ -f "$g" ] || g=%s' % shlex.quote(me))
     bodies = {
         "pre-commit": '%s\n[ -n "$g" ] && { python3 "$g" git-pre-commit || exit 1; }\n' % find,
         "prepare-commit-msg": '%s\n[ -n "$g" ] && python3 "$g" git-prepare-msg "$@"\n' % find,
@@ -1026,7 +1089,8 @@ def cmd_fp(args):
     if not root or not load_config(root):
         print("sensei is not set up here", file=sys.stderr)
         return 1
-    blocks = [e for e in read_events(root, 0) if e["event"] in ("commit_block", "stop_block", "edit_red")]
+    blocks = [e for e in read_events(root, 0)
+              if e["event"] in ("commit_block", "stop_block", "agent_block", "edit_red")]
     if not blocks:
         print("no gate block to mark", file=sys.stderr)
         return 1
@@ -1070,7 +1134,7 @@ def cmd_report(args):
             ungated.append(sha)
 
     fps = [e for e in events if e["event"] == "fp"]
-    blocks = count("commit_block") + count("stop_block") + count("edit_red")
+    blocks = count("commit_block") + count("stop_block") + count("agent_block") + count("edit_red")
     criteria = {
         "no unverified commits": commits["ungated"] == 0 and commits["skipped"] == 0,
         "false positives <= 1/week": len(fps) <= max(1, days // 7),
@@ -1080,7 +1144,8 @@ def cmd_report(args):
         "since": datetime.datetime.fromtimestamp(since).isoformat(timespec="minutes"),
         "commits": commits,
         "ungated_commits": ungated[:10],
-        "blocks": {"commit": count("commit_block"), "stop": count("stop_block"), "edit": count("edit_red")},
+        "blocks": {"commit": count("commit_block"), "stop": count("stop_block"),
+                   "agent": count("agent_block"), "edit": count("edit_red")},
         "commit_block_kinds": kinds,
         "unverified_turns": count("unverified"),
         "skips": count("skip"),
@@ -1091,11 +1156,134 @@ def cmd_report(args):
     return 0
 
 
+def default_base(root):
+    for ref in ("origin/HEAD", "origin/main", "origin/master", "main", "master"):
+        mb = git(root, "merge-base", "HEAD", ref).strip()
+        if mb:
+            return mb
+    return git(root, "rev-parse", "HEAD~1").strip()
+
+
+def cmd_test_validity(args):
+    """New or changed tests must fail on the base commit and pass now.
+    A test that also passes on the base does not test the change."""
+    root = repo_root(".")
+    cfg = load_config(root) if root else None
+    if not cfg:
+        print(json.dumps({"setup": False}))
+        return 0
+    base = args[args.index("--base") + 1] if "--base" in args else default_base(root)
+    changed = []
+    for line in git(root, "diff", "--name-status", base, "--").splitlines() + \
+            ["A\t" + p for p in git(root, "ls-files", "--others", "--exclude-standard").splitlines()]:
+        parts = line.split("\t")
+        if len(parts) >= 2 and parts[0][0] in "AM" and TEST_PATH.search(parts[-1]):
+            changed.append(parts[-1])
+    if not changed:
+        print(json.dumps({"base": base[:12], "tests": [], "verdict": "no new or changed tests"}))
+        return 0
+    key, spec = fast_test(cfg)
+    if not spec:
+        print(json.dumps({"verdict": "no test command in config"}))
+        return 0
+
+    timeout = timeout_for(cfg, "test_fast", 600)
+    tmp = tempfile.mkdtemp(prefix="sensei-base-")
+    wt = os.path.join(tmp, "wt")
+    try:
+        git(root, "worktree", "add", "--detach", "-q", wt, base, check=True)
+        for rel in changed:
+            dst = os.path.join(wt, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(os.path.join(root, rel), dst)
+        base_status, base_out = run(wt, spec, timeout)
+    finally:
+        git(root, "worktree", "remove", "--force", wt)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    st = load_state(root)
+    head_status, head_out = verify(root, cfg, st)
+    save_state(root, st)
+
+    if head_status != "green":
+        verdict = "tests are not green on the current tree: fix that first"
+    elif base_status == "red":
+        verdict = "valid: the new tests fail on the base and pass now"
+    elif base_status == "green":
+        verdict = "suspect: the new tests also pass on the base, so they do not test this change"
+    else:
+        verdict = "could not run the tests on the base (environment or build): " + tail(base_out, 2)
+    print(json.dumps({
+        "base": base[:12],
+        "tests": changed,
+        "base_run": base_status,
+        "head_run": head_status,
+        "verdict": verdict,
+        "base_output": tail(base_out, 8) if base_status == "red" else "",
+    }, indent=1))
+    return 0 if verdict.startswith("valid") else 1
+
+
+def cmd_metrics(args):
+    """Last N days: work done, how much was verified, escaped bugs, tokens per piece of work."""
+    root = repo_root(".")
+    if not root:
+        print(json.dumps({"repo": False}))
+        return 0
+    days = int(args[args.index("--days") + 1]) if "--days" in args else 30
+    cutoff = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    repo = os.path.basename(main_root(root))
+    home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+
+    work, verified, tokens = 0, 0, []
+    try:
+        with open(os.path.join(home, "journal.md"), encoding="utf-8") as f:
+            for line in f:
+                cols = [c.strip() for c in line.split("|")]
+                if len(cols) < 7 or cols[0] < cutoff or cols[1] != repo or cols[2] == "note":
+                    continue
+                work += 1
+                if "test" in cols[4]:
+                    verified += 1
+                if cols[5].isdigit():
+                    tokens.append(int(cols[5]))
+    except OSError:
+        pass
+
+    escaped = {"gated": 0, "skipped": 0, "ungated": 0}
+    guarded = 0
+    try:
+        with open(os.path.join(root, ".sensei", "defects.md"), encoding="utf-8") as f:
+            text = f.read()
+        for block in re.split(r"^## ", text, flags=re.M)[1:]:
+            date = block[:10]
+            if date < cutoff:
+                continue
+            m = re.search(r"Introduced:.*\((gated|skipped|ungated)", block)
+            escaped[m.group(1) if m else "ungated"] += 1
+            g = re.search(r"Guard:\s*(\S+)", block)
+            if g and g.group(1).lower().strip(":") != "none":
+                guarded += 1
+    except OSError:
+        pass
+
+    print(json.dumps({
+        "days": days,
+        "work": work,
+        "verified_rate": round(verified / work, 2) if work else None,
+        "escaped_bugs": escaped,
+        "escaped_with_new_guard": guarded,
+        "tokens_per_work": int(sum(tokens) / len(tokens)) if tokens else None,
+    }, indent=1))
+    return 0
+
+
 HOOKS = {
     "session-start": cmd_session_start,
     "check-edit": cmd_check_edit,
     "stop": cmd_stop,
     "pre-bash": cmd_pre_bash,
+    "subagent-stop": cmd_subagent_stop,
 }
 TOOLS = {
     "git-pre-commit": cmd_git_pre_commit,
@@ -1107,6 +1295,8 @@ TOOLS = {
     "retro": cmd_retro,
     "expect-red": cmd_expect_red,
     "fp": cmd_fp,
+    "test-validity": cmd_test_validity,
+    "metrics": cmd_metrics,
     "report": cmd_report,
 }
 

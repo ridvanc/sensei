@@ -261,14 +261,20 @@ Durum (16 Aralık 2026): kod main'de (`b0dec3b`). Sabit yük ~274 token, routing
   - `ungated` commit varsa nereden geldiği bulunur: git hook'u eksik bir worktree mi, yoksa başka bir makine mi?
   - Review eşiği (150 satır) gerçek PR'lara göre ayarlanır.
 
-### v0.6: kaliteli ekran
+### v0.6: kaliteli ekran (kod tamam, kriter dogfood'da)
+
+Durum (16 Aralık 2026): `scripts/look.mjs` (state başına yarım ölçek görüntü, console, taşma, axe), `critic` ajanı, `templates/state-spec.ts`, `setup/references/ui.md`, tutarlılık kontrolü ve checklist'in 11. ilkesi (erişilebilirlik) hazır. Look script'i sahte bir sayfada denendi. RateFlow'da gerçek bir ekranla henüz denenmedi.
+
 
 - `setup`: `.sensei/ui.md`, altın ekran, dev server ve state üretimi.
 - Ekran hattı: bak, eleştir (`critic`), cila döngüsü, Playwright state spec'i, tutarlılık kontrolü.
 - Craft checklist'e erişilebilirlik: klavye, focus, label, kontrast.
 - Bitti kriteri: dogfood reposunda iki yeni ekran hattan geçti; ikisi de çıtanın üstünde ve state spec'leri yeşil; sensei'nin ek yükü işin %15'inin altında.
 
-### v0.7: derinlik ve ölçüm
+### v0.7: derinlik ve ölçüm (kod tamam, kriter dogfood'da)
+
+Durum (16 Aralık 2026): `verifier` ajanı, `gate.py test-validity`, SubagentStop kapısı, `.sensei/defects.md` ve `.sensei/review.md` döngüsü, `gate.py metrics`, `do` içinde `refactor` ve `integrate` hazır. Eval'e `fix-order` ve `coach-silent` eklendi. sensei'li ve sensei'siz farkı henüz ölçülmedi: `/sensei:do` ile başlayan case'lerin sensei'siz kolu anlamsız; bu ölçüm düz cümleli case'lerle ayrıca yapılacak.
+
 
 - `verifier`, test geçerliliği, SubagentStop kapısı.
 - Kaçan bug döngüsü ve `.sensei/defects.md`.

@@ -24,14 +24,20 @@ Talk to the user in their language. The files below are in `references/`, next t
 
 ## Build order (new and change)
 
-1. **Understand**: the brief asks at most four questions in one batch, with your guesses filled in: who uses it, what question they open it with, what success looks like, constraints. Ask only what you cannot infer from the repo.
-2. **Reference**: find the product's existing layout, table, form and empty-state components, tokens and wording, and the best existing screen. Build with those; do not invent a new style. No raw hex colors, inline styles or arbitrary values where tokens exist.
-3. **Build**: structure first, then every state (empty, loading, error, partial, large volume, no permission), copy last.
-4. **Look**: if the app runs and a browser tool is available, open the screen. Check text with page text and structure with the accessibility tree; take a screenshot only for layout, at reduced scale. Check the console for errors.
-5. **Polish**: one round from `polish.md`, the three biggest gaps first. A second round only if the score is still under the bar in `taste.md` (default 16/20).
+`LOOK` means `node <plugin root>/scripts/look.mjs`; the plugin root is two levels above this skill's directory.
 
-Done means: every state seen or reasoned through, no console errors, the brief's acceptance list checked, the craft score stated.
+1. **Understand**: the brief asks at most four questions in one batch, with your guesses filled in: who uses it, what question they open it with, what success looks like, constraints. Ask only what you cannot infer from the repo. Its output: the brief, an acceptance list and a state list.
+2. **Reference**: read `.sensei/ui.md` and look at the golden screen in `.sensei/ref/`. Build with those components, tokens and words; do not invent a new style. Without `ui.md`, find the equivalents yourself and suggest `/sensei:setup ui` once.
+3. **Build**: structure first, then every state (default, empty, loading, error, partial, many rows, no permission), copy last.
+4. **Look** (script, no model tokens): write `.sensei/look/<screen>.json` with one entry per state, faking the API with `page.route` (format in the script's header), and run `LOOK .sensei/look/<screen>.json`. Fix every console error, page error, horizontal overflow and critical axe finding it reports before going on. Check words with page text, not screenshots. If Playwright or the dev server is not available, say so and reason through the states from the code instead.
+5. **Critique**: medium and large screens only. Start the `critic` agent with at most 6 screenshots from `.sensei/look/<screen>/`, the brief, `references/craft-checklist.md`, `.sensei/taste.md` and the golden screen if they exist. It never sees code.
+6. **Polish**: if the score is under the bar (`taste.md`, default 80%), fix the top three gaps, rerun the look script for the changed states only (`--only empty,error`), and ask the critic again with only those screenshots. Two rounds at most; then report what is still below the bar.
+7. **Proof**: copy `templates/state-spec.ts` (at the plugin root) next to the project's e2e tests, fill in the states, and run it. It stays in the repo; `/sensei:ship` lists it in the PR.
+
+Small changes to an existing screen skip steps 5 and 7: look at the changed state, polish once.
+
+Done means: the score is at or above the bar, every state was seen, no console errors, no critical axe findings, the state spec is green.
 
 ## Close
 
-One line with the score and what remains, then point to `/sensei:ship`, which attaches before and after screenshots to the PR.
+One line with the score, the states seen and what remains, then point to `/sensei:ship`, which adds the screenshots from `.sensei/look/` to the PR description.

@@ -7,7 +7,7 @@ Talk to the user in their language.
 ## 1. Scope
 
 - The diff against `$ARGUMENTS` if given (a branch, commit or PR number). Otherwise: committed changes since the merge-base with the default branch, plus uncommitted changes.
-- Read the task card (`.sensei/now/<branch>.md`), the related brief in `.sensei/briefs/` if one exists, and `.sensei/taste.md`.
+- Read the task card (`.sensei/now/<branch>.md`), the related brief in `.sensei/briefs/` if one exists, `.sensei/taste.md`, and `.sensei/review.md` (project review items added after escaped bugs; check every one).
 - State the intent of the change in one line, taken from the task card, brief, branch name or commit messages. If it is unclear, ask. Every finding is judged against this intent.
 
 ## 2. Check

@@ -16,9 +16,23 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 - **Unverified work can't slip through.** After every edit a fast check runs. A turn that changed code ends with your fast tests, run by a hook, not by the model's word. Commits are scanned for weakened tests, silencers, debug leftovers and secrets, and get a `Sensei-Verified` trailer.
 - **Screens that get used, not just screens that work.** A brief that describes the user's job, every state built, a look at the real screen, and a polish round against a craft checklist.
 - **Every piece of work teaches something.** `ship` ends with a short retro, built from facts the gates collected: what went well, where time or tokens went, and one change for next time, ready to become a guard.
-- **Light on tokens.** About 270 tokens of fixed cost per session. Green gates cost nothing; red ones send back at most 20 lines.
+- **Light on tokens.** About 400 tokens of fixed cost per session. Green gates cost nothing; red ones send back at most 20 lines.
 
 ## What's new
+
+**0.7.0**: depth and measurement.
+- `verifier` agent: tries to break large changes with edge-case tests, from the task card and the diff only.
+- Test validity: new tests must fail on the base commit and pass now (`gate.py test-validity`).
+- SubagentStop gate: an agent in a worktree can't hand back red work.
+- Escaped bugs are recorded in `.sensei/defects.md` with the layer that missed them, and pattern-level bugs get a guard.
+- `do` gains `refactor` (pin behavior first) and `integrate` (bring parallel worktree branches together).
+- Metrics in `/sensei:do`: work done, verified rate, escaped bugs, tokens per piece of work.
+
+**0.6.0**: screens that get used.
+- `setup` maps the product's UI building blocks to `.sensei/ui.md` and keeps a golden screen.
+- The look script renders every state with faked API responses and checks console errors, overflow and accessibility, with no model tokens.
+- `critic` agent scores the screenshots against the brief without seeing code; up to two polish rounds.
+- A Playwright state spec stays in the repo as proof. Consistency check for raw colors, inline styles and arbitrary values. Accessibility joins the craft checklist.
 
 **0.5.0**: three commands and gates. A breaking release.
 - `/sensei:setup`, `/sensei:do`, `/sensei:ship` replace the 12 commands of 0.4 ([mapping](#old-commands)).
@@ -52,7 +66,8 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 ## 1. Requirements
 
 - **Claude Code** with plugin support: terminal, IDE extensions or desktop app.
-- **python3** (3.8 or newer), for the hooks. macOS with the Xcode command line tools and most Linux distributions have it. On Windows, use WSL or Git Bash with Python installed.
+- **python3** (3.8 or newer), for the hooks.
+- **Node and Playwright** in the project, only for the screen pipeline's look step. Without them, craft reasons through the states from the code. macOS with the Xcode command line tools and most Linux distributions have it. On Windows, use WSL or Git Bash with Python installed.
 - **git**. Gates work only in git repositories.
 
 ## 2. Install
@@ -115,14 +130,15 @@ Gates stay off in repos without `.sensei/config.json`, so installing the plugin 
 | You say… | Flow |
 |---|---|
 | a stack trace, "X shows NaN", "doesn't work" | **fix**: reproduce with a failing test, root cause, smallest fix, regression test, same bug elsewhere |
-| "add a settings page" | **craft, new**: a brief (at most four questions, with guesses), built from the product's existing components, every state, a look at the screen, one polish round |
+| "add a settings page" | **craft, new**: a brief (at most four questions, with guesses), built from the product's components (`.sensei/ui.md`), every state rendered by the look script, scored by the critic, up to two polish rounds, a state spec as proof |
 | "add an export button to the invoices table" | **craft, change**: the same, plus today's flow and what must not break |
 | "I don't like this screen" | **craft, redesign**: 2–3 wireframe directions, rebuilt step by step |
 | "works but rough" | **craft, polish**: a craft score and one or two rounds |
 | "why is theirs better than mine" | **craft, compare** |
 | "what should I fix first" | **audit** |
 | "my hook doesn't fire" | **checkup** of your Claude setup |
-| "refactor…" | **direct**, behavior pinned by tests first |
+| "refactor…" | **refactor**: behavior pinned by tests, then small steps |
+| "merge the agents' worktrees" | **integrate**: overlaps first, merged one by one into an integration branch |
 | anything small or else | **direct**, no ceremony |
 
 Say "just do it" to skip the process. The gates still run.
@@ -134,13 +150,13 @@ You don't have to type `/sensei:do`. Ask in plain words ("build the billing scre
 `/sensei:ship` finishes the work:
 
 1. Stages what belongs to this work and proposes splitting the rest.
-2. Reviews sized to the diff: small diffs rely on the commit scan; medium and large get a full review (correctness, AI-code mistakes, blast radius, tests, craft).
+2. Reviews sized to the diff: small diffs rely on the commit scan; medium ones get a full review (correctness, AI-code mistakes, blast radius, tests, craft); large ones first go to the `verifier` agent, which writes edge-case tests, and the new tests are checked to fail on the base commit.
 3. Runs the full test and other configured commands.
 4. Commits through the commit gate.
 5. Writes the PR description, then asks before pushing or opening a PR.
 6. Runs the retro.
 
-`/sensei:do` with no words shows where you stand: gates, task card, unverified files, verified commits in the last 30 days, and one next step.
+`/sensei:do` with no words shows where you stand: gates, task card, unverified files, verified commits, gate blocks and false positives, work done, escaped bugs, tokens per piece of work, and one next step.
 
 <a id="old-commands"></a>
 **Coming from 0.4:**
@@ -160,9 +176,11 @@ You don't have to type `/sensei:do`. Ask in plain words ("build the billing scre
 | Gate | When | What it does |
 |---|---|---|
 | Edit check | after each Edit or Write | Runs the matching per-file checks. A red check sends its last 20 lines back to Claude. |
+| Agent | when a subagent finishes, often in its own worktree | The same check: an agent can't hand back red work. |
 | Verify | when Claude ends a turn that changed code | Runs your fast test unless this exact tree already passed. Red: Claude keeps working, at most twice per turn; then the change is marked unverified. A database or service that is down is reported as "could not verify", not as red. |
 | Commit | on `git commit`, from Claude or from your terminal | Scans the staged diff, makes sure the fast test is green for this tree, and asks for a review on large or shared changes. |
 | Trailer | on every commit with the git hooks | `Sensei-Verified: build,test,review`, or `skipped`. |
+| Consistency | after editing a UI file | Points out raw hex colors, inline styles and arbitrary values (`w-[37px]`) outside token files. A hint by default; `"consistency": "block"` makes it a commit rule. |
 
 The commit scan blocks:
 - **weakened tests**: a test file losing assertions, a new `.skip(` / `.only(` / `[Ignore]` / `Skip =`, a deleted test file, more than three snapshot files updated at once;
@@ -206,6 +224,10 @@ Levels: L1 uses, L2 configures, L3 builds, L4 standardizes for the team. A level
 | `~/.claude/sensei/journal.md` | Retro lines and coach notes | No: personal |
 | `.sensei/config.json` | Commands, checks, gate settings | **Yes**: the team gets the same gates |
 | `.sensei/taste.md` | The project's quality bar | **Yes** |
+| `.sensei/ui.md`, `.sensei/ref/` | UI building blocks and the golden screen | **Yes** |
+| `.sensei/defects.md` | Escaped bugs: where they came from, which layer missed them, the guard added | **Yes** |
+| `.sensei/review.md` | Project review items added after escaped bugs | **Yes** |
+| `.sensei/look/` | Look specs (commit) and their screenshots (ignored) | Specs only |
 | `.sensei/audit.md` | The latest audit | Optional |
 | `.sensei/briefs/` | Briefs | Optional |
 | `.sensei/now/` | Task cards, one per branch | No (setup ignores it) |
@@ -294,7 +316,7 @@ Install Python 3.8 or newer and make sure `python3` is on the PATH that Claude C
 No. sensei is Markdown instructions and one Python script that uses only the standard library. It makes no network calls. Your commands run locally, as you.
 
 **What does it cost?**
-About 270 tokens per session for skill descriptions, plus a short session-start summary (at most ~1,600 characters). Green gates cost nothing. A red gate sends back at most 20 lines.
+About 400 tokens per session for skill and agent descriptions, plus a short session-start summary (at most ~1,600 characters). Green gates cost nothing. A red gate sends back at most 20 lines.
 
 **Does it work with .NET, Java, Python, Go…?**
 Yes. Commands come from your repo during setup. Setup recognizes .NET, Node, Python, Go and Rust out of the box; anything else you type in.

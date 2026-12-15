@@ -6,6 +6,7 @@
 
 - `python3 <GATE> status`: setup, task card, unverified files, last green run, git hooks, 30-day commit counts.
 - `python3 <GATE> report`: the last 7 days of gate blocks, skips and false positives.
+- `python3 <GATE> metrics`: the last 30 days of work, verified rate, escaped bugs and tokens per piece of work.
 - Does `~/.claude/sensei/profile.md` exist? Read only its `coach_mode`.
 - Last 5 lines of `~/.claude/sensei/journal.md`, if it exists.
 - `git status --short | head -20`.
@@ -19,6 +20,8 @@ Now        <task card intent, or "no task card">
 Unverified <files changed since the last green run, or "none">
 30 days    <gated> gated · <skipped> skipped · <ungated> ungated commits
 7 days     <blocks> blocks · <skips> skips · <false positives> false positives
+Work       <work> done · <verified rate> verified · ~<tokens per work>k tokens each
+Escaped    <gated> past the gates · <ungated> ungated · <guarded> got a new guard
 Last work  <last journal line, short>
 ```
 

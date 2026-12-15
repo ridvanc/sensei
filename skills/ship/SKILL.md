@@ -24,11 +24,18 @@ Never push, open a PR or post anything without the user's yes in this conversati
 From the staged diff (`git diff --cached --numstat`) and `.sensei/config.json`:
 
 - **Small**: one file, up to ~30 lines, no shared path. No model review: the commit gate's scan is enough. Read the diff once yourself for anything obviously wrong.
-- **Medium and large**: full review, step 3.
+- **Medium**: full review, step 3.
+- **Large** (over `review_threshold_lines`, shared code, UI or a migration): independent verification first (step 2b), then the full review.
+
+## 2b. Verify (large only)
+
+1. Start the `verifier` agent with the task card path, the base commit and `commands.test_fast`. It writes edge-case tests and tries to break the change; it never sees this conversation.
+2. For each red test it reports: fix the code (not the test), then rerun. The tests stay as regression tests; stage them with the change.
+3. Run `GATE test-validity --base <base>`. New tests must fail on the base and pass now. A "suspect" test passes on the base too, so it does not test this change: strengthen it or say why it is fine.
 
 ## 3. Review
 
-Follow `references/review.md` against the staged diff. Fix approved blockers and shoulds, re-stage, and re-run the relevant tests.
+Follow `references/review.md` against the staged diff, with the verifier's report in hand for large work. Fix approved blockers and shoulds, re-stage, and re-run the relevant tests.
 
 When the review is done and the staged diff is final, record it: `GATE mark-review`. The commit gate needs this mark for diffs over `review_threshold_lines` or touching `shared_paths`. The mark is tied to the exact staged diff; any change after it needs a new review.
 

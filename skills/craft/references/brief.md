@@ -22,17 +22,18 @@ If the request changes something that already exists (a feature added to an exis
 
 ## 2. Ask the missing questions
 
-Ask only what you could not infer. Five questions at most, in one batch, with your best guess shown so the user can just confirm:
+Ask only what you could not infer. Four questions at most, in one batch, with your best guess shown so the user can just confirm:
 
 1. **Who** uses it? Role, and how technical they are.
 2. **What question** do they bring when they open it? ("Is it ready?", "What is missing?", "Why did it fail?")
 3. **What do they see when they succeed?** The moment the job is done.
-4. **Quality bar**: a screen, product or example to match, inside or outside the product.
-5. **Constraints**: data volume, performance, components that must be reused, permissions.
+4. **Constraints**: data volume, performance, permissions, and, only when `.sensei/ui.md`, the golden screen and `taste.md` are all missing, a screen to match.
 
-In change mode, replace questions 3 and 4 with:
+In change mode, replace question 3 with:
 - **What changes for the user?** Today they do X; after this change they do Y.
 - **Who is affected?** Existing users have habits. Does anything move, disappear or change meaning?
+
+In change mode that makes five candidate questions; drop the one you can answer best from the code, so the batch stays at four.
 
 ## 3. Write the brief
 

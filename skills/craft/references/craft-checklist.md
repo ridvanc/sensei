@@ -1,12 +1,12 @@
 # Craft checklist
 
-What separates work that "does the job" from work people enjoy using. Ten principles. Score each 0–2:
+What separates work that "does the job" from work people enjoy using. Eleven principles. Score each 0–2:
 
 - 0: missing
 - 1: partly there
 - 2: done well
 
-The craft score is out of 20. Each score needs evidence: a screenshot region, a component, a file and line, or an example response.
+The craft score is out of 22, or twice the number of principles that apply (say "15/20, 1 n/a"). Each score needs evidence: a screenshot region, a component, a file and line, or an example response.
 
 The principles are written for screens. The "Non-UI" line under each one translates it for APIs, CLIs and docs.
 
@@ -56,3 +56,11 @@ When the system suggests something (auto-mapping, AI suggestions), the user can 
 ## 10. Consistency
 Same components, spacing, wording and patterns as the rest of the product. One way to do one thing.
 - Smell: a new table style, a new button style, different terms for the same concept on two screens.
+
+## 11. Everyone can use it
+Keyboard, focus, labels and contrast work without a mouse or perfect eyesight.
+- Every action is reachable with Tab and works with Enter or Space; focus is visible and moves to dialogs and back.
+- Every input has a label a screen reader announces; icon-only buttons have an accessible name.
+- Text contrast is at least 4.5:1 (3:1 for large text); state is never shown by color alone.
+- Smell: clickable `div`s, `outline: none` without a replacement, placeholder as the only label, red/green as the only status.
+- Non-UI: error messages that name the field; CLI output that does not rely on color.

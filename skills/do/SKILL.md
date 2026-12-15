@@ -18,7 +18,6 @@ If `$ARGUMENTS` is empty, follow `references/status.md` and stop.
 ## 1. Look first
 
 - `GATE status`: is the repo set up, is there a task card, are there unverified changes?
-- If `setup` is false in a git repo, say once, in one line: "`/sensei:setup` turns on the gates for this repo (~5 min)." Then carry on with the request.
 - `git status --short`, and whether the files, screens or errors the request names exist.
 
 ## 2. Pick one flow
@@ -37,10 +36,11 @@ First row that fits:
 | Repo health | "what should I fix first", "is this repo AI-ready" | `../setup/references/audit.md` |
 | Claude Code setup | CLAUDE.md, hooks, permissions, skills, MCP | `../setup/references/checkup.md` |
 | The user themself | "my profile", "my level", "coach mode" | `../setup/references/onboard.md` or `references/coach.md` |
-| Restructuring without behavior change | "refactor", "clean up", "split this" | **direct**, refactor rules below |
+| Restructuring without behavior change | "refactor", "clean up", "split this" | `references/refactor.md` |
+| Bringing parallel work together | "merge the worktrees", "integrate the agents' branches" | `references/integrate.md` |
 | Anything else | a script, a question, a small change | **direct** |
 
-Size guard: a small, obvious change (typo, rename, one string, one condition) is **direct** even when a row matches.
+Size guard: a small, obvious change (typo, rename, one string, one condition) is **direct** even when a row matches. Bugs are the exception: a wrong value or a crash always goes to fix, which has its own short path.
 
 If two flows fit, run the one that unblocks the other (a crash before a redesign) and name the second in one line. Ask one question with two or three options only if you cannot make a reasonable guess.
 
@@ -65,9 +65,11 @@ Update it when the user changes the goal. Delete it when the work ships.
 
 ## 4. Announce, then go
 
-One line, then start:
+The first line of your reply is always the announcement, before any finding, question or setup hint, even when the flow seems obvious. Then start:
 
 > → **fix**: stack trace and a clear wrong value. Reproducing it first. (Say "just do it" to skip the process.)
+
+Then read the chosen flow's file and follow it. For **fix** the order holds even when the cause is obvious: the failing test comes before the fix, in your reply and in the code.
 
 "just do it" switches to **direct**. It does not switch off the gates. If the user explicitly wants a gate skipped, prefix that command with `SENSEI_SKIP=1`; the commit is marked `skipped`.
 
@@ -77,12 +79,10 @@ If the user says a gate block was wrong, record it first: `GATE fp "<why, a few 
 
 Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.
 
-Refactor rules: first make sure tests pin the current behavior of what you will move; if none do, write characterization tests and get them green before changing structure. Behavior stays the same; the gate runs the fast tests after each turn.
-
 ## 6. Close
 
 Do not start another flow unasked. End with:
 
 - what changed and how it was verified, in one or two lines;
 - at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);
-- the next step, usually: "`/sensei:ship` when you are ready to commit."
+- the next step, usually: "`/sensei:ship` when you are ready to commit." If `setup` was false in a git repo, the next step is instead: "`/sensei:setup` turns on the gates for this repo (~5 min)."
