@@ -25,6 +25,8 @@ One script, many entry points:
     report [--days N]   dogfood report: commits by trailer, blocks, skips, false positives
     status              gate state and 30-day trailer counts
     retro               facts for the retro at the end of /sensei:ship; --log appends to the journal
+    map                 draft project map (--write: .sensei/project.md if missing; --check: stale?)
+    context "<task>"    which files to read for a task: matches, direct deps, tests, pattern refs
 
 Gates are off unless the repo has .sensei/config.json. Green is silent.
 Python 3.8+, standard library only.
@@ -342,9 +344,12 @@ def cmd_session_start(inp):
         if taste:
             out.append("Quality bar (.sensei/taste.md), for user-facing work:")
             out.extend(taste[-8:])
-        if inp.get("transcript_path"):
+        if inp.get("transcript_path") or inp.get("source") in ("startup", "clear", "compact"):
             st = load_state(root)
-            st["transcript"] = inp["transcript_path"]
+            if inp.get("transcript_path"):
+                st["transcript"] = inp["transcript_path"]
+            if inp.get("source") != "resume":
+                st.pop("ctx_seen", None)  # a fresh context has read nothing yet
             save_state(root, st)
         card, branch = branch_card(root)
         if os.path.isfile(card):
@@ -352,6 +357,15 @@ def cmd_session_start(inp):
                 body = [l for l in f.read().splitlines() if l.strip() and not l.startswith("#")]
             out.append("Active task card (.sensei/now/, branch %s):" % branch)
             out.extend(body[:6])
+        chk = map_check(root)
+        if chk["map"] != "missing":
+            out.append(
+                "Project map: .sensei/project.md. Before reading code for a task, run "
+                "`python3 \"%s\" context \"<task>\"` and start from the files it lists."
+                % os.path.abspath(__file__))
+            if chk["map"] == "stale":
+                out.append("Map is stale (%s): update it when the current work is done, not now."
+                           % ", ".join((chk["missing_refs"] + chk["unmapped_dirs"])[:3]))
         prio = audit_priorities(os.path.join(root, ".sensei", "audit.md"))
         if prio:
             out.append("Open audit priorities:")
@@ -846,6 +860,7 @@ def cmd_status(_args):
         "unverified": (st.get("unverified") or {}).get("reason"),
         "git_hooks": {n: ours(n) for n in ("pre-commit", "prepare-commit-msg")},
         "commits_30d": counts,
+        "project_map": map_check(root)["map"],
     }, indent=1))
     return 0
 
@@ -1010,6 +1025,21 @@ def size_class(lines, files, cfg, paths):
     return "medium"
 
 
+def context_facts(root, st):
+    """Did this work start from a context selection, and how many reads stayed inside it?"""
+    ctx = st.get("ctx") or {}
+    reads = reads_since(st.get("transcript"), st.get("task_start"), root)
+    sel = set(ctx.get("selected") or [])
+    out = {"used": bool(ctx.get("calls")), "selected": len(sel)}
+    if ctx.get("repo_bytes"):
+        out["selected_share"] = round(ctx.get("selected_bytes", 0) / ctx["repo_bytes"], 3)
+    if reads is not None:
+        out["reads"] = len(reads)
+        out["reads_outside_selection"] = len([r for r in reads if sel and r not in sel])
+        out["rereads"] = len(reads) - len(set(reads))
+    return out
+
+
 def cmd_retro(args):
     """Facts for the retro, from state, git and the transcript. No model work here."""
     root = repo_root(".")
@@ -1040,6 +1070,8 @@ def cmd_retro(args):
         "verified": trailer or "ungated",
         "gate_events": events,
         "tokens": tokens,
+        "context": context_facts(root, st),
+        "project_map": map_check(root),
     }
     clean = (trailer and trailer != "skipped" and "test" in trailer
              and not events.get("unverified") and not events.get("commit_block"))
@@ -1053,11 +1085,13 @@ def cmd_retro(args):
         os.makedirs(home, exist_ok=True)
         row = " | ".join([
             datetime.date.today().isoformat(), os.path.basename(root), kind, facts["size"],
-            facts["verified"], str((tokens or {}).get("total", "?")), lesson.replace("\n", " ").strip() or "clean",
+            facts["verified"], str((tokens or {}).get("total", "?")),
+            lesson.replace("\n", " ").replace("|", "/").strip() or "clean",
+            "ctx" if facts["context"]["used"] else "noctx",
         ])
         with open(os.path.join(home, "journal.md"), "a", encoding="utf-8") as f:
             f.write(row + "\n")
-        for key in ("events", "task_start", "blocks"):
+        for key in ("events", "task_start", "blocks", "ctx", "ctx_seen"):
             st.pop(key, None)
         save_state(root, st)
         print(row)
@@ -1224,6 +1258,21 @@ def cmd_test_validity(args):
     return 0 if verdict.startswith("valid") else 1
 
 
+def context_split(by_ctx):
+    """Average tokens per work with and without a context selection, per size class,
+    so a cheaper average is not just a run of smaller tasks."""
+    out = {}
+    for size in ("small", "medium", "large"):
+        row = {}
+        for key in ("ctx", "noctx"):
+            vals = [t for s, t in by_ctx[key] if s == size]
+            if vals:
+                row[key] = {"n": len(vals), "avg": int(sum(vals) / len(vals))}
+        if row:
+            out[size] = row
+    return out or None
+
+
 def cmd_metrics(args):
     """Last N days: work done, how much was verified, escaped bugs, tokens per piece of work."""
     root = repo_root(".")
@@ -1236,6 +1285,7 @@ def cmd_metrics(args):
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
 
     work, verified, tokens = 0, 0, []
+    by_ctx = {"ctx": [], "noctx": []}
     try:
         with open(os.path.join(home, "journal.md"), encoding="utf-8") as f:
             for line in f:
@@ -1247,6 +1297,8 @@ def cmd_metrics(args):
                     verified += 1
                 if cols[5].isdigit():
                     tokens.append(int(cols[5]))
+                    if len(cols) >= 8 and cols[-1] in by_ctx:
+                        by_ctx[cols[-1]].append((cols[3], int(cols[5])))
     except OSError:
         pass
 
@@ -1274,9 +1326,531 @@ def cmd_metrics(args):
         "escaped_bugs": escaped,
         "escaped_with_new_guard": guarded,
         "tokens_per_work": int(sum(tokens) / len(tokens)) if tokens else None,
+        "tokens_by_context": context_split(by_ctx),
     }, indent=1))
     return 0
 
+
+# ---------------------------------------------------------------- project map and context
+
+CODE_EXT = {
+    ".cs", ".fs", ".vb", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".vue", ".svelte", ".py", ".go",
+    ".rs", ".java", ".kt", ".rb", ".php", ".swift", ".sql", ".razor", ".cshtml",
+}
+NOISE_DIR = re.compile(r"(^|/)(node_modules|dist|build|out|bin|obj|vendor|coverage|\.next|\.nuxt|"
+                       r"__generated__|generated|\.sensei)(/|$)")
+NOISE_FILE = re.compile(r"\.min\.js$|\.d\.ts$|\.g\.cs$|\.Designer\.cs$|AssemblyInfo\.cs$|"
+                        r"ModelSnapshot\.cs$")
+MAP_FILE = os.path.join(".sensei", "project.md")
+MAP_MAX_LINES = 60
+
+# Kinds of files a task usually touches, from the path alone: (kind, by file name, by folder).
+# A file-name match is strong evidence; a folder match is weak (web/src/api/ is not a controller).
+FILE_KINDS = [
+    ("test", TEST_PATH, None),
+    ("migration", None, re.compile(r"(^|/)[Mm]igrations?/")),
+    ("dto", re.compile(r"(Dto|DTO|Request|Response|Contract|ViewModel|Payload)s?\.\w+$"),
+     re.compile(r"(^|/)(dtos?|contracts?)/", re.I)),
+    ("endpoint", re.compile(r"(Controller|Endpoints?|Routes?|Router)\.\w+$"),
+     re.compile(r"(^|/)(controllers|endpoints|routes|api)/", re.I)),
+    ("hook", re.compile(r"(^|/)use[A-Z]\w*\.(ts|tsx|js|jsx)$"), None),
+    ("component", re.compile(r"\.(tsx|jsx|vue|svelte|razor)$"), None),
+    ("service", re.compile(r"(Service|Handler|UseCase|Command|Query)\.\w+$"), re.compile(r"(^|/)services/", re.I)),
+    ("repository", re.compile(r"(Repository|Repo|DbContext|Store)\.\w+$"),
+     re.compile(r"(^|/)(repositories|persistence|data)/", re.I)),
+    ("entity", None, re.compile(r"(^|/)(domain|entities|models)/", re.I)),
+]
+KIND_WORDS = {
+    "dto": {"dto", "dtos", "contract", "request", "response", "payload", "viewmodel"},
+    "endpoint": {"endpoint", "endpoints", "api", "controller", "route", "routes", "http"},
+    "component": {"component", "screen", "page", "button", "modal", "dialog", "form", "column",
+                  "ui", "react", "view", "ekran", "sayfa", "buton"},
+    "hook": {"hook", "hooks"},
+    "service": {"service", "handler", "usecase", "logic", "servis"},
+    "repository": {"repository", "dbcontext", "database", "persistence", "query", "sql"},
+    "migration": {"migration", "migrations", "schema"},
+    "entity": {"entity", "domain", "aggregate"},
+}
+STOP = set("""
+a an the and or of to in on at for with from into by as is are be it this that these those
+add adds added change changes update updates make new show shows fix should must when where
+field fields value values so not no all any some via use using get set also then than through show shows
+bir ve ile için icin ekle değiştir degistir yeni göster goster olan gibi şu su bu da de ya
+alan alanı alani olsun yap düzelt duzelt
+""".split())
+
+
+def code_files(root):
+    out = []
+    for p in git(root, "ls-files").splitlines():
+        ext = os.path.splitext(p)[1].lower()
+        if ext in CODE_EXT and not NOISE_DIR.search(p) and not NOISE_FILE.search(p):
+            out.append(p)
+    return out
+
+
+def kind_info(path):
+    """(kind, strong): strong when the file name itself says the kind."""
+    for name, by_name, _ in FILE_KINDS:
+        if by_name and by_name.search(path):
+            return name, True
+    for name, _, by_dir in FILE_KINDS:
+        if by_dir and by_dir.search(path):
+            return name, False
+    return None, False
+
+
+def kind_of(path):
+    return kind_info(path)[0]
+
+
+def words_of(text):
+    """Lowercase terms from free text or a path: camelCase, snake_case and plurals split."""
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
+    out = []
+    for w in re.split(r"[^0-9A-Za-zçğıöşüÇĞİÖŞÜ]+", text):
+        w = w.lower()
+        if len(w) < 3 or w.isdigit():
+            continue
+        out.append(w)
+        if len(w) > 4 and w.endswith("ies"):
+            out.append(w[:-3] + "y")
+        elif len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+            out.append(w[:-1])
+    return out
+
+
+def layer_globs(files):
+    """Directory groups that hold code: the first segment, or two under src/apps/packages."""
+    groups = {}
+    for p in files:
+        parts = p.split("/")
+        if len(parts) < 2:
+            continue
+        depth = 2 if parts[0] in ("src", "apps", "packages", "services", "libs", "modules") and len(parts) > 2 else 1
+        key = "/".join(parts[:depth])
+        groups[key] = groups.get(key, 0) + 1
+    return groups
+
+
+def manifests_deps(root, ls):
+    deps = []
+    for p in sorted(ls):
+        base = os.path.basename(p)
+        if NOISE_DIR.search(p):
+            continue
+        try:
+            if base == "package.json":
+                with open(os.path.join(root, p), encoding="utf-8") as f:
+                    meta = json.load(f)
+                deps += sorted((meta.get("dependencies") or {}))[:15]
+            elif base.endswith((".csproj", ".fsproj")):
+                with open(os.path.join(root, p), encoding="utf-8") as f:
+                    deps += re.findall(r'PackageReference\s+Include="([^"]+)"', f.read())
+            elif base in ("pyproject.toml", "requirements.txt"):
+                with open(os.path.join(root, p), encoding="utf-8") as f:
+                    text = f.read()
+                deps += re.findall(r'^\s*"?([A-Za-z][\w.-]+)\s*(?:[<>=~!;\[]|"|$)', text, re.M)[:15]
+            elif base == "go.mod":
+                with open(os.path.join(root, p), encoding="utf-8") as f:
+                    deps += re.findall(r"^\s+([\w./-]+)\s+v", f.read(), re.M)[:15]
+        except (OSError, ValueError):
+            continue
+    seen, out = set(), []
+    for d in deps:
+        if d.lower() not in seen and d not in ("python", "dependencies", "name", "version"):
+            seen.add(d.lower())
+            out.append(d)
+    return out[:20]
+
+
+def file_size(root, p):
+    try:
+        return os.path.getsize(os.path.join(root, p))
+    except OSError:
+        return 0
+
+
+def draft_map(root):
+    """A first project map from the tree alone. Setup has the model correct it once."""
+    ls = git(root, "ls-files").splitlines()
+    files = code_files(root)
+    groups = layer_globs(files)
+    layers = sorted((k for k, n in groups.items() if n >= 3), key=lambda k: -groups[k])[:10]
+    by_kind = {}
+    for p in files:
+        k = kind_of(p)
+        if k:
+            by_kind.setdefault(k, []).append(p)
+    patterns = []
+    for k, _, _ in FILE_KINDS:
+        items = by_kind.get(k) or []
+        if len(items) < 2:
+            continue
+        named = [p for p in items if kind_info(p)[1]]
+        pool = named if len(named) >= 2 else items
+        # The most common folder for this kind, then the median-sized file in it: typical, not odd.
+        dirs = {}
+        for p in pool:
+            dirs.setdefault(os.path.dirname(p), []).append(p)
+        common = max(dirs.values(), key=len)
+        common.sort(key=lambda p: file_size(root, p))
+        patterns.append((k, common[len(common) // 2], len(items)))
+    lines = ["# Project map", "",
+             "- Mapped: %s" % datetime.date.today().isoformat(),
+             "- Keep this short. Only what is not cheap to find in the repo.", "", "## Layers"]
+    lines += ["- %s: %s/** (%d files)" % (k.split("/")[-1], k, groups[k]) for k in layers] or ["- (single layer)"]
+    lines += ["", "## Patterns"]
+    lines += ["- %s: %s (%d like it)" % (k, p, n) for k, p, n in patterns] or ["- (none found)"]
+    lines += ["", "## Vocabulary",
+              "- (words people use that differ from code names, e.g. `file, dosya: Reservation`)"]
+    lines += ["", "## Dependencies"]
+    lines += ["- " + ", ".join(manifests_deps(root, ls)) if manifests_deps(root, ls) else "- (none found)"]
+    lines += ["", "## Constraints", "- (none recorded)", ""]
+    return "\n".join(lines)
+
+
+def read_map(root):
+    """Sections of .sensei/project.md as lists of '- ' lines, or None."""
+    path = os.path.join(root, MAP_FILE)
+    if not os.path.isfile(path):
+        return None
+    out = {}
+    for name in ("Layers", "Patterns", "Vocabulary", "Dependencies", "Constraints"):
+        out[name] = [l[2:].strip() for l in section(path, name)
+                     if l.startswith("- ") and not l.strip().startswith("- (")]
+    return out
+
+
+def map_paths(m):
+    """(layer name, glob) and (kind, path) pairs from the map."""
+    layers, refs = [], []
+    for line in m.get("Layers", []):
+        name, _, rest = line.partition(":")
+        g = rest.strip().split(" ")[0] if rest.strip() else ""
+        if g:
+            layers.append((name.strip(), g))
+    for line in m.get("Patterns", []):
+        kind, _, rest = line.partition(":")
+        p = rest.strip().split(" ")[0] if rest.strip() else ""
+        if p:
+            refs.append((kind.strip().lower(), p, rest.strip()))
+    return layers, refs
+
+
+def map_check(root):
+    """Is the map still true? Missing references and code folders no layer covers."""
+    m = read_map(root)
+    if m is None:
+        return {"map": "missing"}
+    layers, refs = map_paths(m)
+    tracked = set(git(root, "ls-files").splitlines())
+    missing = [p for _, p, _ in refs if p not in tracked]
+    files = code_files(root)
+    globs = [g for _, g in layers]
+    uncovered = {}
+    if globs:
+        for p in files:
+            if not matches(p, globs) and "/" in p and kind_of(p) != "test":
+                top = layer_globs([p])
+                key = next(iter(top), p.split("/")[0])
+                uncovered[key] = uncovered.get(key, 0) + 1
+    unmapped = sorted(k for k, n in uncovered.items() if n >= 3)
+    return {"map": "stale" if missing or unmapped else "ok", "missing_refs": missing,
+            "unmapped_dirs": unmapped}
+
+
+def cmd_map(args):
+    """Print a draft project map, or write .sensei/project.md if there is none (--write)."""
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    if "--check" in args:
+        print(json.dumps(map_check(root), indent=1))
+        return 0
+    text = draft_map(root)
+    path = os.path.join(root, MAP_FILE)
+    if "--write" in args:
+        if os.path.isfile(path) and "--force" not in args:
+            print("%s exists; not overwritten (use --force)" % MAP_FILE, file=sys.stderr)
+            return 3
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        print("wrote " + MAP_FILE)
+        return 0
+    print(text)
+    return 0
+
+
+TS_IMPORT = re.compile(r"""(?:from|import|require\()\s*['"](\.{1,2}/[^'"]+)['"]""")
+PY_IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
+TYPE_NAME = re.compile(r"\b([A-Z][A-Za-z0-9]{2,})\b")
+
+
+def direct_deps(root, path, by_stem, files_set):
+    """Files this file imports or names. Relative imports for JS/TS, modules for Python,
+    type names that match a file name for C# and the rest."""
+    try:
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as f:
+            text = f.read(60000)
+    except OSError:
+        return []
+    out = []
+    ext = os.path.splitext(path)[1]
+    if ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".vue", ".svelte"):
+        for spec in TS_IMPORT.findall(text):
+            base = os.path.normpath(os.path.join(os.path.dirname(path), spec))
+            for cand in (base, *(base + e for e in (".ts", ".tsx", ".js", ".jsx")),
+                         *(base + "/index" + e for e in (".ts", ".tsx", ".js"))):
+                if cand in files_set:
+                    out.append(cand)
+                    break
+    elif ext == ".py":
+        for a, b in PY_IMPORT.findall(text):
+            mod = (a or b).replace(".", "/")
+            for cand in (mod + ".py", mod + "/__init__.py"):
+                if cand in files_set:
+                    out.append(cand)
+    else:
+        own = os.path.splitext(os.path.basename(path))[0]
+        for name in dict.fromkeys(TYPE_NAME.findall(text)):
+            if name != own and name in by_stem and len(by_stem[name]) == 1:
+                out.append(by_stem[name][0])
+    return [p for p in dict.fromkeys(out) if p != path]
+
+
+def blob_hashes(root, paths):
+    if not paths:
+        return {}
+    out = git(root, "hash-object", "--", *paths).split()
+    return dict(zip(paths, out)) if len(out) == len(paths) else {}
+
+
+def select_context(root, task, limit=8):
+    """Deterministic context routing: score files by the task's words, add direct deps,
+    tests and the map's pattern references. No model call."""
+    files = code_files(root)
+    files_set = set(files)
+    m = read_map(root) or {}
+    layers, refs = map_paths(m)
+    terms = [w for w in dict.fromkeys(words_of(task)) if w not in STOP]
+    # Vocabulary: the team's words for code names ("file: Reservation") widen the search.
+    low = task.lower()
+    for line in m.get("Vocabulary", []):
+        said, _, code = line.partition(":")
+        if any(re.search(r"\b%s\b" % re.escape(w.strip().lower().strip("`")), low)
+               for w in said.split(",") if w.strip()):
+            terms += [w for w in words_of(code.replace("`", "")) if w not in terms and w not in STOP]
+    kinds = {k for k, ws in KIND_WORDS.items() if any(t in ws for t in terms)}
+    names = [t for t in terms if not any(t in ws for ws in KIND_WORDS.values())]
+
+    scores, why = {}, {}
+
+    def add(p, n, reason):
+        scores[p] = scores.get(p, 0) + n
+        why.setdefault(p, [])
+        if reason not in why[p]:
+            why[p].append(reason)
+
+    # Identifiers written as code (OrderDto, order_dto): an exact file-name match wins.
+    idents = {w.lower() for w in re.findall(r"\b[A-Za-z][A-Za-z0-9_]*(?:[a-z0-9][A-Z_])[A-Za-z0-9_]*\b", task)}
+    for p in files:
+        kind, strong = kind_info(p)
+        if kind == "test":
+            continue
+        stem = os.path.splitext(os.path.basename(p))[0]
+        if stem.lower() in idents and stem.lower() not in STOP:
+            add(p, 10, "named in the task")
+        stem_words = set(words_of(stem))
+        dir_words = set(words_of(os.path.dirname(p)))
+        hit = [t for t in names if t in stem_words]
+        if hit:
+            add(p, 4 * len(hit), "name: " + ",".join(hit))
+        dhit = [t for t in names if t in dir_words and t not in hit]
+        if dhit:
+            add(p, len(dhit), "folder: " + ",".join(dhit))
+        if p in scores and kind in kinds:
+            add(p, 3 if strong else 1, "kind: " + kind)
+    # Content search for the rarest names, bounded: catches a field or route named only inside.
+    rare = sorted(names, key=len, reverse=True)[:3]
+    for t in rare:
+        hits = git(root, "grep", "-l", "-i", "-w", "-e", t).splitlines()
+        hits = [h for h in hits if h in files_set and kind_of(h) != "test"]
+        if 0 < len(hits) <= 25:
+            for h in hits:
+                add(h, 1, "mentions: " + t)
+
+    # Tie-break: files the team changed often lately are more likely the ones that change now.
+    hot = {}
+    for f in git(root, "log", "-n", "150", "--no-merges", "--format=", "--name-only").splitlines():
+        if f in scores:
+            hot[f] = hot.get(f, 0) + 1
+    for f, n in hot.items():
+        scores[f] += min(1.5, 0.25 * n)
+    ranked = sorted(scores, key=lambda p: (-scores[p], len(p)))
+    if ranked:
+        # Relative cut: a file far below the best match is noise for this task. When the task
+        # names kinds (endpoint, dto, screen), files of other kinds need a closer match.
+        top_score = scores[ranked[0]]
+        ranked = [p for p in ranked
+                  if scores[p] >= top_score * (0.6 if kinds and kind_of(p) not in kinds else 0.4)]
+    if kinds:
+        # Multi-layer tasks: keep the best file of every asked-for kind in the list.
+        top = ranked[:limit]
+        for k in kinds:
+            if not any(kind_of(p) == k for p in top):
+                best = next((p for p in ranked if kind_of(p) == k), None)
+                if best:
+                    top = top[:limit - 1] + [best]
+        ranked = top + [p for p in ranked if p not in top]
+    chosen = ranked[:limit]
+
+    by_stem = {}
+    for p in files:
+        by_stem.setdefault(os.path.splitext(os.path.basename(p))[0], []).append(p)
+    deps = []
+    for p in chosen[:4]:
+        for d in direct_deps(root, p, by_stem, files_set)[:3]:
+            if d not in chosen and d not in deps and kind_of(d) != "test":
+                deps.append((d, os.path.basename(p)))
+    deps = deps[:6]
+
+    tests = []
+    for p in chosen[:4]:
+        stem = os.path.splitext(os.path.basename(p))[0].split(".")[0].lower()
+        for t in files:
+            name = os.path.basename(t).lower()
+            rest = name[len(stem):] if name.startswith(stem) else ""
+            if (kind_of(t) == "test" and rest.startswith((".", "_", "-", "test", "spec"))
+                    and t not in tests):
+                tests.append(t)
+    tests = tests[:4]
+
+    # A pattern reference only for a kind the selection has no example of yet: a chosen file
+    # of the same kind already shows the local pattern.
+    have = {kind_of(p) for p in chosen}
+    want = (kinds or {kind_of(p) for p in chosen[:4]}) - have if chosen else set(kinds)
+    want.discard(None)
+    tracked = set(git(root, "ls-files").splitlines())
+    references = [(k, p, note) for k, p, note in refs if k in want and p not in chosen and p in tracked]
+    stale = [p for _, p, _ in refs if p not in tracked]
+
+    sel_layers = sorted({name for name, g in layers for p in chosen if matches(p, [g])})
+    return {
+        "terms": terms, "kinds": sorted(kinds), "files": [(p, why[p]) for p in chosen],
+        "deps": deps, "tests": tests, "references": references, "layers": sel_layers,
+        "constraints": m.get("Constraints", [])[:5], "stale_refs": stale,
+        "has_map": bool(m), "repo_files": len(files),
+    }
+
+
+def cmd_context(args):
+    """Which files to read for a task, from the task's words. Prints a short list."""
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    limit = 8
+    if "--limit" in args:
+        i = args.index("--limit")
+        limit = int(args[i + 1])
+        args = args[:i] + args[i + 2:]
+    task = " ".join(a for a in args if a != "--json").strip()
+    if not task:
+        print('usage: gate.py context "<task in your words>"', file=sys.stderr)
+        return 64
+    sel = select_context(root, task, limit)
+    paths = ([p for p, _ in sel["files"]] + [d for d, _ in sel["deps"]] + sel["tests"]
+             + [p for _, p, _ in sel["references"]])
+    hashes = blob_hashes(root, paths)
+
+    # Files already handed out in this task and unchanged since: say so, do not re-read.
+    seen = {}
+    st = None
+    if load_config(root):
+        st = load_state(root)
+        seen = st.get("ctx_seen") or {}
+    def tag(p):
+        return "  (read earlier, unchanged)" if hashes.get(p) and seen.get(p) == hashes.get(p) else ""
+
+    if "--json" in args:
+        print(json.dumps(sel, indent=1, ensure_ascii=False))
+    else:
+        out = ["context for: %s" % " ".join(sel["terms"][:8])]
+        if sel["files"]:
+            out.append("read first:")
+            out += ["  %s  [%s]%s" % (p, "; ".join(w), tag(p)) for p, w in sel["files"]]
+        else:
+            out.append("no file matches the task's words: a new thing. Model it on the references below.")
+        if sel["deps"]:
+            out.append("direct deps:")
+            out += ["  %s  (from %s)%s" % (d, src, tag(d)) for d, src in sel["deps"]]
+        if sel["tests"]:
+            out.append("tests:")
+            out += ["  %s%s" % (t, tag(t)) for t in sel["tests"]]
+        if sel["references"]:
+            out.append("follow these patterns (.sensei/project.md):")
+            out += ["  %s: %s%s" % (k, note, tag(p)) for k, p, note in sel["references"]]
+        if sel["layers"]:
+            out.append("layers: " + ", ".join(sel["layers"]))
+        if sel["constraints"] and (len(sel["layers"]) > 1 or not sel["files"]):
+            out.append("constraints:")
+            out += ["  " + c for c in sel["constraints"]]
+        if sel["stale_refs"]:
+            out.append("map is stale: %s missing; fix .sensei/project.md when this work is done"
+                       % ", ".join(sel["stale_refs"][:3]))
+        if not sel["has_map"]:
+            out.append("no .sensei/project.md: `gate.py map --write` drafts one (once per repo)")
+        out.append("rest of the repo (%d code files): only if these leave a gap." % sel["repo_files"])
+        print("\n".join(out))
+
+    if st is not None:
+        st.setdefault("task_start", int(time.time()))
+        seen.update(hashes)
+        st["ctx_seen"] = seen
+        ctx = st.setdefault("ctx", {"calls": 0, "selected": []})
+        ctx["calls"] += 1
+        ctx["selected"] = list(dict.fromkeys(ctx["selected"] + paths))[:60]
+        ctx["selected_bytes"] = sum(file_size(root, p) for p in ctx["selected"])
+        ctx["repo_bytes"] = sum(file_size(root, p) for p in code_files(root))
+        save_state(root, st)
+    return 0
+
+
+def reads_since(transcript, since, root):
+    """Files the model opened with Read since `since`, relative to the repo root."""
+    out, seen = [], set()
+    try:
+        f = open(transcript, encoding="utf-8")
+    except (OSError, TypeError):
+        return None
+    with f:
+        for line in f:
+            if '"tool_use"' not in line or '"Read"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            ts = d.get("timestamp", "")
+            try:
+                when = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+            if since and when < since:
+                continue
+            for c in (d.get("message") or {}).get("content") or []:
+                if not isinstance(c, dict) or c.get("type") != "tool_use" or c.get("name") != "Read":
+                    continue
+                if c.get("id") in seen:
+                    continue
+                seen.add(c.get("id"))
+                p = (c.get("input") or {}).get("file_path") or ""
+                out.append(os.path.relpath(p, root) if os.path.isabs(p) else p)
+    return out
 
 HOOKS = {
     "session-start": cmd_session_start,
@@ -1298,6 +1872,8 @@ TOOLS = {
     "test-validity": cmd_test_validity,
     "metrics": cmd_metrics,
     "report": cmd_report,
+    "map": cmd_map,
+    "context": cmd_context,
 }
 
 

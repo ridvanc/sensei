@@ -22,6 +22,13 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.8.0**: proje bilgisi ve bağlam yönlendirme.
+- `.sensei/project.md`: kısa bir proje haritası (katmanlar, her dosya türü için bir referans uygulama, ekibin sözlüğü, önemli bağımlılıklar, kısıtlar). `/sensei:setup map`'te script taslağı yazar, bir kez düzeltilir, commit'lenir. Her işte yeniden üretilmez.
+- `gate.py context "<iş>"`: `do` kodu okumadan önce hangi dosyaların önemli olduğunu script'e sorar: isim ve içerik eşleşmeleri, doğrudan import ve tip referansları, testleri, hiçbir şey yoksa örnek alınacak desen. Ek model çağrısı yok. Okunmuş ve değişmemiş dosyalar işaretlenir, tekrar okunmaz (`/compact` ve `/clear` sonrası sıfırlanır).
+- Bayat harita tespiti: kayıp referanslar ve yeni kod klasörleri oturum başında ve retro'da görünür; yalnızca o satırlar düzeltilir.
+- İddia değil ölçüm: retro seçimin içinde ve dışında kalan okumaları sayar, journal her işi `ctx` ya da `noctx` diye işaretler, `do` boyut sınıfına göre iş başına token'ı karşılaştırır. `scripts/context_replay.py` geçmiş commit'leri yönlendiriciden geçirir (1.9k dosyalık .NET + React reposunda: yalnızca commit başlığından değişen dosyaların %30'u bulundu, seçim kod byte'larının ~%2,4'ü).
+- Haritası olmayan repolar çalışmaya devam eder: yönlendirici isim ve içerik eşleşmesine düşer.
+
 **0.7.0**: derinlik ve ölçüm.
 - `verifier` ajanı: büyük değişiklikleri yalnızca görev kartı ve diff'e bakarak edge-case testleriyle kırmaya çalışır.
 - Test geçerliliği: yeni testler base commit'te kırmızı, şimdi yeşil olmalı (`gate.py test-validity`).
@@ -201,7 +208,7 @@ Tüm ayarlar `.sensei/config.json` içindedir; bkz. [`skills/setup/references/co
 - Temiz ve küçük iş tek satır alır: `Retro: temiz. 1 dosya, 12 satır, doğrulandı, ~38k token.`
 - Diğer durumlarda en fazla üç satır: ne iyi gitti, zaman ya da token nereye gitti, bir dahakine tek değişiklik. Değişiklik bir korumaya dönüşebiliyorsa (lint kuralı, kontrol, CLAUDE.md satırı, `taste.md` ilkesi) sensei önerir ve yalnızca onaylarsan uygular.
 
-Her retro `~/.claude/sensei/journal.md` dosyasına bir satır ekler: tarih, repo, tür, boyut, doğrulama, token, ders.
+Her retro `~/.claude/sensei/journal.md` dosyasına bir satır ekler: tarih, repo, tür, boyut, doğrulama, token, ders ve işin bağlam seçimiyle başlayıp başlamadığı.
 
 Koç yalnızca `do`'nun kapanışında ve retro içinde, yalnızca net bir sinyal olduğunda konuşur; `light` modda oturumda en fazla bir kez. Modlar: `off`, `light` (varsayılan), `deep`.
 
@@ -228,6 +235,7 @@ Seviyeler: L1 kullanır, L2 yapılandırır, L3 inşa eder, L4 ekip için standa
 | `.sensei/taste.md` | Projenin kalite çıtası | **Evet** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI yapı taşları ve altın ekran | **Evet** |
 | `.sensei/defects.md` | Kaçan bug'lar: nereden geldi, hangi katman kaçırdı, hangi koruma eklendi | **Evet** |
+| `.sensei/project.md` | Proje haritası: katmanlar, referans uygulamalar, sözlük, kısıtlar | **Evet** |
 | `.sensei/review.md` | Kaçan bug'lardan sonra eklenen proje review maddeleri | **Evet** |
 | `.sensei/look/` | Look spec'leri (commit'lenir) ve ekran görüntüleri (ignore) | Yalnızca spec'ler |
 | `.sensei/audit.md` | Son audit | İsteğe bağlı |

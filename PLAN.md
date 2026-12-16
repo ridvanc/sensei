@@ -283,6 +283,17 @@ Durum (16 Aralık 2026): `verifier` ajanı, `gate.py test-validity`, SubagentSto
 - Eval genişler: `fix`'in adım sırası, coach'un sessizliği, kapıların yanlış pozitifleri. sensei'li ve sensei'siz kolların farkı README'ye sayıyla girer.
 - Bitti kriteri: kaçan her bug kayıtlı ve korumalı; metrikler görünür; with/without farkı ölçülmüş.
 
+### v0.8: proje bilgisi ve bağlam yönlendirme (kod tamam, ölçüm dogfood'da)
+
+Durum (16 Aralık 2026): `gate.py map` (taslak, `--write`, `--check`), `gate.py context`, `.sensei/project.md`, `setup/references/project-map.md`, retro ve metriklerde bağlam ölçümü, `scripts/context_replay.py` hazır. 50 test yeşil (6 senaryo: DTO, React component, backend endpoint, çok katmanlı, eşleşmesiz yeni iş, haritasız ve bayat haritalı repo).
+
+- **Harita bir kez:** script taslağı ağaçtan çıkarır (model yok), model bir kez düzeltir. İçerik yalnızca repodan ucuza çıkmayan bilgi: katman adları, tür başına referans uygulama, ekip sözlüğü, kısıtlar. Komutlar `config.json`'da kalır. En fazla 60 satır.
+- **Yönlendirme script'te:** görevin kelimeleri (camelCase ayrılır, tekil/çoğul), dosya adı > klasör > içerik puanı, tür kelimeleri (dto, endpoint, ekran), son 150 commit'te sık değişen dosyaya küçük bonus, göreli eşik. Ardından doğrudan bağımlılıklar (TS import, Python modül, C# tip adı = dosya adı), testler ve seçimde örneği olmayan türler için referans.
+- **Tekrar okuma yok:** seçilen dosyaların blob hash'i state'te; değişmemişse "read earlier, unchanged". `/compact`, `/clear` ve yeni oturumda sıfırlanır.
+- **Yaşam döngüsü:** `map --check` kayıp referansları ve haritasız kod klasörlerini bulur; oturum başı tek satır uyarır, retro yalnızca o satırların düzeltilmesini önerir. Yeniden üretim yalnızca elle (`--force`).
+- **Ölçüm:** retro `context` (seçim, seçim dışı okuma, tekrar okuma), journal'a 8. sütun `ctx|noctx`, `metrics` boyut sınıfına göre `tokens_by_context`. Replay (RateFlow, son 40 commit, yalnızca commit başlığı): recall %18 → hot-file bonusuyla %30, en az bir isabet %53, seçim kod byte'larının %2,4'ü; sözlük eklenince %31. Commit başlığı zayıf bir görev tanımı; gerçek fark dogfood'daki `ctx`/`noctx` token karşılaştırmasından gelecek.
+- Bitti kriteri: dogfood'da aynı boyut sınıfında `ctx` işlerinin token ortalaması `noctx`'ten düşük ve seçim dışı okuma oranı %50'nin altında.
+
 ### Sonra
 
 - Stack paketleri (.NET, React): kapı komutları, review kontrolleri, hook tarifleri.

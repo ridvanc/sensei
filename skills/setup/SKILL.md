@@ -13,7 +13,7 @@ Talk to the user in their language. Write files in English. The user is a mid or
 
 `GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
 
-With an argument, run only that part: `profile` (step 1), `gates` (steps 2–4), `ui` (step 5b), `audit` (step 6).
+With an argument, run only that part: `profile` (step 1), `gates` (steps 2–4), `ui` (step 5b), `map` (step 5c), `audit` (step 6).
 
 ## 0. Where are we
 
@@ -58,6 +58,10 @@ If CLAUDE.md has no build and test commands, offer to add the confirmed ones in 
 
 If the repo has a user interface, follow `references/ui.md`: it writes `.sensei/ui.md` and the golden screen, so every new screen starts from the product's own components. Ask first if the user wants to skip it for now; `/sensei:setup ui` runs it later.
 
+## 5c. Project map
+
+Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one reference implementation per kind of file, the team's vocabulary, key dependencies and constraints. `GATE context` reads it before every task, so the codebase is understood once, not per task. Skip if it already exists and `GATE map --check` says `ok`.
+
 ## 6. Audit
 
 Ask: "Run the repo audit now? Two read-only agents, a few minutes." On yes, follow `references/audit.md`. On no, say `/sensei:do audit this repo` runs it later.
@@ -69,6 +73,7 @@ At most five lines:
 ```
 sensei is on in <repo>
 Fast test   <command> (<duration>)
+Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
 Checks      <globs>, or none
 Git hooks   installed | appended | skipped
 Next        /sensei:do <your next task>

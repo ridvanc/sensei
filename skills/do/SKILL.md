@@ -19,6 +19,7 @@ If `$ARGUMENTS` is empty, follow `references/status.md` and stop.
 
 - `GATE status`: is the repo set up, is there a task card, are there unverified changes?
 - `git status --short`, and whether the files, screens or errors the request names exist.
+- Unless the request already names the exact file and the change is small: `GATE context "<the request, in the user's words>"`. It lists the files to read first, their direct dependencies and tests, and the project's reference implementation for each kind of file (from `.sensei/project.md`). Start there. Widen with a targeted search only when they leave a gap; never scan the whole repo for ordinary work. Do not re-read a file it marks "read earlier, unchanged". When it says nothing matches, the work is new: build it on the references it names.
 
 ## 2. Pick one flow
 
@@ -85,4 +86,4 @@ Do not start another flow unasked. End with:
 
 - what changed and how it was verified, in one or two lines;
 - at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);
-- the next step, usually: "`/sensei:ship` when you are ready to commit." If `setup` was false in a git repo, the next step is instead: "`/sensei:setup` turns on the gates for this repo (~5 min)."
+- the next step, usually: "`/sensei:ship` when you are ready to commit." If `setup` was false in a git repo, the next step is instead: "`/sensei:setup` turns on the gates for this repo (~5 min)." If `setup` is true but `project_map` is `missing`, add once: "`/sensei:setup map` writes the project map (~1 min)."

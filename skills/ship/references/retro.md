@@ -11,7 +11,9 @@ Run `GATE retro` (add `--base <sha>` if this work spans more than the last commi
 - `verified`: the commit trailer (`build,test,review`, `skipped`, or `ungated`);
 - `gate_events`: how often the gates fired during this work (`edit_red`, `stop_block`, `commit_block`, `unverified`);
 - `tokens`: model usage since the work started, with the cache hit rate;
-- `clean`: true when the commit is verified and no gate had to stop or mark anything.
+- `clean`: true when the commit is verified and no gate had to stop or mark anything;
+- `context`: whether the work started from `GATE context`, how many files it selected, how many reads fell outside the selection, and re-reads of the same file;
+- `project_map`: `ok`, `stale` (with the missing references and unmapped folders) or `missing`.
 
 If it prints `{"retro": "off"}`, skip the retro.
 
@@ -35,6 +37,8 @@ If that change can become a guard, propose it concretely, and apply it only on t
 | A repo fact was looked up again | one line in CLAUDE.md |
 | A screen missed the quality bar the same way twice | a principle in `.sensei/taste.md` (append at the end) |
 | A manual step was repeated | a hook or a script |
+| Most reads fell outside the context selection | a `## Vocabulary` line or a better pattern reference in `.sensei/project.md` |
+| `project_map` is `stale` | fix the listed lines in `.sensei/project.md` (never a full rebuild) |
 
 If coach mode is not `off` and a coach signal from `../../do/references/coach.md` clearly applies, it replaces line 3. One note at most.
 
@@ -46,4 +50,4 @@ Append the journal line with the same script:
 GATE retro --log "<the one change, or 'clean'>" --type <fix|feature|screen|change|refactor>
 ```
 
-It writes `date | repo | type | size | verified | tokens | lesson` to `~/.claude/sensei/journal.md` and resets the gate counters for the next piece of work.
+It writes `date | repo | type | size | verified | tokens | lesson | ctx` to `~/.claude/sensei/journal.md` (`ctx` or `noctx`: whether the work started from a context selection) and resets the gate counters for the next piece of work.

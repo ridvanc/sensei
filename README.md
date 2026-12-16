@@ -20,6 +20,13 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.8.0**: project intelligence and context routing.
+- `.sensei/project.md`: a short project map (layers, one reference implementation per kind of file, the team's vocabulary, key dependencies, constraints). Drafted by a script in `/sensei:setup map`, corrected once, committed. Never rebuilt per task.
+- `gate.py context "<task>"`: before reading code, `do` asks a script which files matter: name and content matches, direct imports and type references, their tests, and the pattern to copy when nothing exists yet. No extra model call. Files already read and unchanged are marked so they are not read again (reset after `/compact` and `/clear`).
+- Stale map detection: missing references and new code folders show up at session start and in the retro; only those lines are fixed.
+- Measured, not claimed: the retro counts reads inside and outside the selection, the journal marks each piece of work `ctx` or `noctx`, and `do` compares tokens per work for each size class. `scripts/context_replay.py` replays past commits through the router (on a 1.9k-file .NET + React repo: 30% of the changed files found from the commit subject alone, selection ~2.4% of the code bytes).
+- Repos without a map keep working: the router falls back to names and content.
+
 **0.7.0**: depth and measurement.
 - `verifier` agent: tries to break large changes with edge-case tests, from the task card and the diff only.
 - Test validity: new tests must fail on the base commit and pass now (`gate.py test-validity`).
@@ -199,7 +206,7 @@ The last step of `ship` is a retro. A script collects the facts: diff size, the 
 - Clean, small work gets one line: `Retro: clean. 1 file, 12 lines, verified, ~38k tokens.`
 - Otherwise at most three lines: what went well, where time or tokens went, one change for next time. If the change can become a guard (a lint rule, a check, a line in CLAUDE.md, a principle in `taste.md`), sensei proposes it and applies it only if you agree.
 
-Each retro adds one line to `~/.claude/sensei/journal.md`: date, repo, type, size, verified, tokens, lesson.
+Each retro adds one line to `~/.claude/sensei/journal.md`: date, repo, type, size, verified, tokens, lesson, and whether the work started from a context selection.
 
 The coach speaks only at the close of `do` and inside the retro, only on a clear signal, and at most once per session in `light` mode. Modes: `off`, `light` (default), `deep`.
 
@@ -227,6 +234,7 @@ Levels: L1 uses, L2 configures, L3 builds, L4 standardizes for the team. A level
 | `.sensei/ui.md`, `.sensei/ref/` | UI building blocks and the golden screen | **Yes** |
 | `.sensei/defects.md` | Escaped bugs: where they came from, which layer missed them, the guard added | **Yes** |
 | `.sensei/review.md` | Project review items added after escaped bugs | **Yes** |
+| `.sensei/project.md` | Project map: layers, reference implementations, vocabulary, constraints | **Yes** |
 | `.sensei/look/` | Look specs (commit) and their screenshots (ignored) | Specs only |
 | `.sensei/audit.md` | The latest audit | Optional |
 | `.sensei/briefs/` | Briefs | Optional |

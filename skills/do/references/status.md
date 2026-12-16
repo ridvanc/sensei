@@ -21,6 +21,7 @@ Unverified <files changed since the last green run, or "none">
 30 days    <gated> gated · <skipped> skipped · <ungated> ungated commits
 7 days     <blocks> blocks · <skips> skips · <false positives> false positives
 Work       <work> done · <verified rate> verified · ~<tokens per work>k tokens each
+Context    map ok | stale | missing · <size>: ~<ctx avg>k with routing (n) vs ~<noctx avg>k without (n), only when both have data
 Escaped    <gated> past the gates · <ungated> ungated · <guarded> got a new guard
 Last work  <last journal line, short>
 ```
@@ -40,4 +41,5 @@ Exactly one, the first that applies, with the reason in one line:
 3. Unverified files or uncommitted work: `/sensei:ship`.
 4. Ungated or skipped commits are over a third of the last 30 days: say so; suggest installing the git hooks (`python3 <GATE> install-git-hooks`) or asking why skips happen.
 5. No audit, or an audit older than 30 days: `/sensei:do audit this repo`.
+5b. `project_map` is `missing`: `/sensei:setup map` (~1 min); `stale`: fix the lines `GATE map --check` lists.
 6. Otherwise: "Describe your next task: `/sensei:do <what you want>`."
