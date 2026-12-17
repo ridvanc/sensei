@@ -20,6 +20,8 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.10.1**: a build that fails because a running app locks its output (`MSB3027`, "being used by another process", `EBUSY`) is reported as "could not verify", not as red. `detect` suggests `--artifacts-path` for .NET so builds stay off the running app's `bin/`.
+
 **0.10.0**: make your work like a teammate's, even when they don't use Claude; shorter gate waits.
 - `/sensei:craft learn <name>`: `gate.py learn-from "<name>"` finds the files that person touched most, grouped by kind (components, hooks, endpoints, services, tests). Their screens become UX patterns in `.sensei/taste.md`; their files become the reference implementations in `.sensei/project.md` that every later task copies.
 - Shorter waits: with `commands.test_files` the end of a turn runs only the test files written or changed in this work (none changed, nothing runs); the full fast test runs once, at commit. `ship` runs the full test with `gate.py run test`, which records the green run, so the commit gate doesn't run the tests a second time. `detect` suggests `test_files` for vitest, jest, pytest, dotnet and go.
@@ -347,6 +349,9 @@ The fast test must be green on a clean checkout; setup checks this. Narrow `comm
 
 **The fast test is too slow.**
 Set `commands.test_files` (for example `npx --no-install vitest run {files}`, or `dotnet test App.sln --filter "{names}"`): the end of a turn then runs only the tests written or changed in this work, and the fast test runs once, at commit. Also point `test_fast` at unit tests only, for example one test project or `npm run test:unit`. The full suite belongs in `test`, which only `ship` runs.
+
+**Builds fail while the app runs in the IDE.**
+The running app locks its `bin/` files. Add `--artifacts-path artifacts/sensei` to the .NET build and test commands in `.sensei/config.json` (and ignore `artifacts/`): builds then write elsewhere. Until then, sensei reports such runs as "could not verify" instead of blocking.
 
 **A scan rule is wrong for this line.**
 Add a reason comment, or `sensei-allow` on the line. If a rule misfires often, open an issue with the line.

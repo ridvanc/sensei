@@ -65,6 +65,15 @@ class NewTestsOnly(unittest.TestCase):
         self.assertIn("./A.Tests ./A.Tests/sub", cmd)
 
 
+class LockedFiles(unittest.TestCase):
+    def test_locked_build_output_is_environment(self):
+        line = ('error MSB3027: Could not copy "a.dll" to "bin/a.dll". Exceeded retry count of 10. '
+                'The file is locked by: "App (4776)"')
+        self.assertTrue(gate.ENV_BROKEN.search(line))
+        self.assertTrue(gate.ENV_BROKEN.search("The process cannot access the file because it is being used by another process."))
+        self.assertFalse(gate.ENV_BROKEN.search("error CS0103: The name 'x' does not exist"))
+
+
 class RunRecordsGreen(unittest.TestCase):
     def test_full_test_green_is_reused_by_commit_gate(self):
         r = repo()

@@ -22,6 +22,8 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.10.1**: çalışan bir uygulamanın kilitlediği çıktı yüzünden düşen build (`MSB3027`, "being used by another process", `EBUSY`) kırmızı değil "doğrulanamadı" olarak raporlanır. `detect` .NET için `--artifacts-path` önerir, böylece build'ler çalışan uygulamanın `bin/` klasörüne dokunmaz.
+
 **0.10.0**: Claude kullanmasa bile işini bir ekip arkadaşınınki gibi yap; kapılarda daha kısa bekleme.
 - `/sensei:craft learn <isim>`: `gate.py learn-from "<isim>"` o kişinin en çok dokunduğu dosyaları türüne göre bulur (component, hook, endpoint, servis, test). Ekranları `.sensei/taste.md` içinde UX deseni olur; dosyaları `.sensei/project.md` içinde sonraki her işin örnek aldığı referans uygulama olur.
 - Daha kısa bekleme: `commands.test_files` ile tur sonunda yalnızca bu işte yazılan ya da değişen test dosyaları koşar (değişen yoksa hiçbir şey koşmaz); tam hızlı test bir kez, commit'te koşar. `ship` tam testi `gate.py run test` ile koşar ve yeşil sonucu kaydeder, böylece commit kapısı testleri ikinci kez koşmaz. `detect` vitest, jest, pytest, dotnet ve go için `test_files` önerir.
@@ -348,6 +350,9 @@ Hızlı test temiz bir checkout'ta yeşil olmalı; setup bunu kontrol eder. `.se
 
 **Hızlı test çok yavaş.**
 `commands.test_files` ekle (örneğin `npx --no-install vitest run {files}` ya da `dotnet test App.sln --filter "{names}"`): tur sonunda yalnızca bu işte yazılan ya da değişen testler koşar, hızlı test bir kez, commit'te koşar. Ayrıca `test_fast`'i yalnızca unit testlere yönlendir, örneğin tek bir test projesi ya da `npm run test:unit`. Tam suite `test`'e aittir; onu yalnızca `ship` koşar.
+
+**Uygulama IDE'de çalışırken build'ler düşüyor.**
+Çalışan uygulama `bin/` dosyalarını kilitler. `.sensei/config.json` içindeki .NET build ve test komutlarına `--artifacts-path artifacts/sensei` ekle (ve `artifacts/`'ı ignore et): build'ler başka yere yazar. O zamana kadar sensei bu çalıştırmaları bloklamak yerine "doğrulanamadı" olarak raporlar.
 
 **Bir tarama kuralı bu satır için yanlış.**
 Gerekçe yorumu ekle ya da satıra `sensei-allow` yaz. Bir kural sık yanılıyorsa satırla birlikte issue aç.

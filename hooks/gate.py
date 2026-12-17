@@ -67,7 +67,8 @@ ENV_BROKEN = re.compile(
     r"No connection could be made|Cannot connect to the Docker daemon|"
     r"getaddrinfo ENOTFOUND|Name or service not known|"
     r"A network-related or instance-specific error|"
-    r"database \"[^\"]+\" does not exist|command not found",
+    r"database \"[^\"]+\" does not exist|command not found|"
+    r"error MSB302[17]\b|being used by another process|The file is locked by|EBUSY: resource busy",
     re.I,
 )
 
@@ -1499,6 +1500,8 @@ def cmd_detect(_args):
         found["commands"].setdefault("test_files", ("dotnet test %s --filter \"{names}\"" % target).replace("  ", " "))
         found["notes"].append("no per-file .cs check: dotnet format loads the whole solution (slow); "
                               "the fast test's build catches compile errors")
+        found["notes"].append("if the app runs while you work (IDE debug), add --artifacts-path artifacts/sensei "
+                              "to the build and test commands: builds then never hit its locked bin/ files")
     if "pyproject.toml" in ls or "setup.py" in ls:
         found["stack"].append("python")
         found["commands"].setdefault("test", "python3 -m pytest -q")
