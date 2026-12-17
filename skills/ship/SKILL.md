@@ -45,7 +45,7 @@ Run `commands.test` and any other configured command except `build`, `test_fast`
 
 ## 5. Commit
 
-If `.sensei/config.json` has `publish` (the user's own finishing skill or command, for example `/pushnew`), hand the commit and push to it after step 4 instead of doing steps 5 and 6 yourself. Tell it which files belong to this work. Its commit may land in another worktree: the gates there accept files whose diffs were green and reviewed here. Then go to step 7 with `--ref <the commit it made>`.
+If `.sensei/config.json` has `publish` (the user's own finishing skill or command, for example `/publish-branch`), hand the commit and push to it after step 4 instead of doing steps 5 and 6 yourself. Tell it which files belong to this work. Its commit may land in another worktree: the gates there accept files whose diffs were green and reviewed here. Then go to step 7 with `--ref <the commit it made>`.
 
 Write a conventional commit message from the task card and the diff: subject under 72 characters, body with why and risk when it is not obvious. Commit with `git commit`. The commit gate runs on it.
 
