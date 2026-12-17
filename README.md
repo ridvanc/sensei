@@ -20,6 +20,12 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.8.1**: gates that follow you into worktrees.
+- A linked worktree without its own `.sensei/` uses the main worktree's config, quality bar and map.
+- Verification travels with the change: a commit in a worktree passes the test and review checks for files whose exact diffs were green or reviewed in the main worktree. The trailer ends in `carried`.
+- The commit gate follows `git -C <dir>`, `cd <dir> &&` and `git add <paths>`, skips an `--amend` with nothing staged, and also runs for PowerShell commands.
+- Missing git hooks are reinstalled at session start. `ship` can hand the commit to your own skill (`publish` in the config). `retro --ref` reads another commit, and `retro --log` writes one row per commit.
+
 **0.8.0**: project intelligence and context routing.
 - `.sensei/project.md`: a short project map (layers, one reference implementation per kind of file, the team's vocabulary, key dependencies, constraints). Drafted by a script in `/sensei:setup map`, corrected once, committed. Never rebuilt per task.
 - `gate.py context "<task>"`: before reading code, `do` asks a script which files matter: name and content matches, direct imports and type references, their tests, and the pattern to copy when nothing exists yet. No extra model call. Files already read and unchanged are marked so they are not read again (reset after `/compact` and `/clear`).

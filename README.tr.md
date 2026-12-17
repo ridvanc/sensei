@@ -22,6 +22,12 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.8.1**: worktree'lerde de çalışan kapılar.
+- Kendi `.sensei/` klasörü olmayan bir worktree, ana worktree'nin config, kalite çıtası ve haritasını kullanır.
+- Doğrulama değişiklikle birlikte taşınır: worktree'deki commit, ana worktree'de birebir aynı diff'i yeşil ya da review edilmiş dosyalar için test ve review kontrolünü geçer. Trailer `carried` ile biter.
+- Commit kapısı `git -C <dir>`, `cd <dir> &&` ve `git add <yollar>` komutlarını izler, hiçbir şey stage edilmemiş `--amend` için çalışma ağacını yargılamaz, PowerShell komutlarında da çalışır.
+- Eksik git hook'ları oturum başında yeniden kurulur. `ship` commit'i senin skill'ine devredebilir (config'de `publish`). `retro --ref` başka bir commit'i okur, `retro --log` commit başına tek satır yazar.
+
 **0.8.0**: proje bilgisi ve bağlam yönlendirme.
 - `.sensei/project.md`: kısa bir proje haritası (katmanlar, her dosya türü için bir referans uygulama, ekibin sözlüğü, önemli bağımlılıklar, kısıtlar). `/sensei:setup map`'te script taslağı yazar, bir kez düzeltilir, commit'lenir. Her işte yeniden üretilmez.
 - `gate.py context "<iş>"`: `do` kodu okumadan önce hangi dosyaların önemli olduğunu script'e sorar: isim ve içerik eşleşmeleri, doğrudan import ve tip referansları, testleri, hiçbir şey yoksa örnek alınacak desen. Ek model çağrısı yok. Okunmuş ve değişmemiş dosyalar işaretlenir, tekrar okunmaz (`/compact` ve `/clear` sonrası sıfırlanır).

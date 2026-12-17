@@ -37,6 +37,9 @@ The gates read this file. No file, no gates: every hook exits at once.
 | `allow_debug` | Commit gate | Paths where `console.log` and similar are fine (CLIs, scripts). |
 | `gates` | all | `false` turns one gate off. |
 | `retro` | `/sensei:ship` | `"off"` skips the retro. |
+| `publish` | `/sensei:ship` | Optional. The user's own skill or command that commits and pushes (`"/pushnew"`). Ship reviews and checks, then hands over. |
+
+Worktrees: when `.sensei/` is not tracked (for example listed in `.git/info/exclude`), a linked worktree uses the main worktree's `config.json`, `taste.md`, `project.md` and `audit.md`. A commit there passes the test and review checks for files whose exact diffs were green or reviewed in the main worktree in the last 14 days; the trailer then ends in `carried`. The commit gate follows `git -C <dir>`, `cd <dir> &&` and `git add <paths>`, and does not judge the working tree for an `--amend` with nothing staged. Missing git hooks are reinstalled at session start.
 
 A good fast test:
 

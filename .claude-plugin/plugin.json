@@ -1,6 +1,6 @@
 {
   "name": "sensei",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Quality gates and a senior-peer workflow for Claude Code: three commands (setup, do, ship), hooks that verify every change, a screen pipeline, and a retro after each piece of work.",
   "author": {
     "name": "ridvanc"

@@ -24,7 +24,7 @@ One script, many entry points:
     metrics [--days N]  work, verified rate, escaped bugs (gated/ungated), tokens per work
     report [--days N]   dogfood report: commits by trailer, blocks, skips, false positives
     status              gate state and 30-day trailer counts
-    retro               facts for the retro at the end of /sensei:ship; --log appends to the journal
+    retro               facts for the retro at the end of /sensei:ship (--ref <commit>); --log appends to the journal once
     map                 draft project map (--write: .sensei/project.md if missing; --check: stale?)
     context "<task>"    which files to read for a task: matches, direct deps, tests, pattern refs
 
@@ -85,8 +85,23 @@ def repo_root(cwd):
     return top or None
 
 
+def config_root(root):
+    if os.path.isfile(os.path.join(root, ".sensei", "config.json")):
+        return root
+    main = main_root(root)
+    if main and os.path.normcase(main) != os.path.normcase(root) \
+            and os.path.isfile(os.path.join(main, ".sensei", "config.json")):
+        return main
+    return root
+
+
+def in_linked_worktree(root):
+    main = main_root(root)
+    return bool(main) and os.path.normcase(os.path.realpath(main)) != os.path.normcase(os.path.realpath(root))
+
+
 def load_config(root):
-    path = os.path.join(root, ".sensei", "config.json")
+    path = os.path.join(config_root(root), ".sensei", "config.json")
     if not os.path.isfile(path):
         return None
     try:
@@ -219,6 +234,8 @@ def run(root, spec, timeout, file=None):
         return "green", out
     if p.returncode in (126, 127) or ENV_BROKEN.search(out):
         return "env", out
+    if not out.strip():
+        out = "`%s` exited with code %d and printed nothing" % (cmd, p.returncode)
     return "red", out
 
 
@@ -269,7 +286,9 @@ def verify(root, cfg, st):
     status, out = run(root, spec, timeout_for(cfg, "test_fast", 600))
     now = int(time.time())
     if status == "green":
-        st["green"] = {"tree": tree, "ts": now, "what": ["build", "test"] if key != "build" else ["build"]}
+        what = ["build", "test"] if key != "build" else ["build"]
+        st["green"] = {"tree": tree, "ts": now, "what": what}
+        remember_files(st, "green_files", staged_diff(root, True), ",".join(what))
         st["touched"] = []
         st.pop("unverified", None)
         st.pop("accepted_red", None)
@@ -340,7 +359,8 @@ def cmd_session_start(inp):
             "with the fast tests, commits are scanned. Never weaken a test or add a silencer to pass "
             "one. Only if the user explicitly says to skip, prefix the command with SENSEI_SKIP=1."
         )
-        taste = section(os.path.join(root, ".sensei", "taste.md"), "Principles")
+        croot = config_root(root)
+        taste = section(os.path.join(croot, ".sensei", "taste.md"), "Principles")
         if taste:
             out.append("Quality bar (.sensei/taste.md), for user-facing work:")
             out.extend(taste[-8:])
@@ -366,10 +386,13 @@ def cmd_session_start(inp):
             if chk["map"] == "stale":
                 out.append("Map is stale (%s): update it when the current work is done, not now."
                            % ", ".join((chk["missing_refs"] + chk["unmapped_dirs"])[:3]))
-        prio = audit_priorities(os.path.join(root, ".sensei", "audit.md"))
+        prio = audit_priorities(os.path.join(croot, ".sensei", "audit.md"))
         if prio:
             out.append("Open audit priorities:")
             out.extend(prio)
+        hooks_note = repair_git_hooks(root, cfg)
+        if hooks_note:
+            out.append(hooks_note)
 
     if out:
         print(clip("\n".join(out), CONTEXT_CHARS))
@@ -640,6 +663,43 @@ def scan(diff, cfg):
     return problems
 
 
+CARRY_DAYS = 14
+CARRY_MAX = 2000
+
+
+def file_hashes(diff):
+    out = {}
+    for f in parse_diff(diff):
+        body = "%s\0%d\0%s\0%s" % (f["path"], f["deleted"], "\n".join(f["removed"]), "\n".join(f["added"]))
+        out[f["path"]] = hashlib.sha256(body.encode("utf-8", "replace")).hexdigest()[:20]
+    return out
+
+
+def remember_files(st, key, diff, what):
+    now = int(time.time())
+    seen = {h: v for h, v in (st.get(key) or {}).items()
+            if isinstance(v, list) and now - v[0] < CARRY_DAYS * 86400}
+    for h in file_hashes(diff).values():
+        seen[h] = [now, what]
+    if len(seen) > CARRY_MAX:
+        seen = dict(sorted(seen.items(), key=lambda kv: kv[1][0])[-CARRY_MAX:])
+    st[key] = seen
+
+
+def carried(root, key, diff):
+    hashes = list(file_hashes(diff).values())
+    if not hashes:
+        return None
+    known = {}
+    for r in {os.path.normcase(main_root(root) or root): main_root(root) or root,
+              os.path.normcase(root): root}.values():
+        known.update(load_state(r).get(key) or {})
+    if not all(h in known for h in hashes):
+        return None
+    whats = [set((known[h][1] or "").split(",")) for h in hashes]
+    return sorted(set.intersection(*whats) - {""})
+
+
 def staged_diff(root, all_tracked, context=False):
     ctx = [] if context else ["-U0"]
     if all_tracked:
@@ -654,7 +714,8 @@ def staged_diff(root, all_tracked, context=False):
             else:
                 os.remove(tmp)
             env = {**os.environ, "GIT_INDEX_FILE": tmp}
-            git(root, "add", "-A", "--", ".", env=env)
+            paths = all_tracked if isinstance(all_tracked, list) else ["."]
+            git(root, "add", "-A", "--", *paths, env=env)
             return git(root, "diff", "--cached", "HEAD", "--no-color", "--no-ext-diff", *ctx, env=env)
         finally:
             if os.path.exists(tmp):
@@ -681,6 +742,14 @@ def reviewed(root, all_tracked=False):
     return os.path.isfile(os.path.join(state_dir(root), "reviews", diff_hash(root, all_tracked)))
 
 
+def mark_reviewed(root, all_tracked=False):
+    h = diff_hash(root, all_tracked)
+    d = os.path.join(state_dir(root), "reviews")
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, h), "w").close()
+    return h
+
+
 def commit_problems(root, cfg, all_tracked=False):
     diff = staged_diff(root, all_tracked)
     if not diff.strip():
@@ -688,8 +757,17 @@ def commit_problems(root, cfg, all_tracked=False):
     problems = scan(diff, cfg)
 
     st = load_state(root)
-    status, detail = verify(root, cfg, st)
+    linked = in_linked_worktree(root)
+    carried_what = carried(root, "green_files", diff) if linked else None
+    if carried_what is not None:
+        st["green"] = {"tree": fingerprint(root), "ts": int(time.time()),
+                       "what": carried_what + ["carried"]}
+        status, detail = "green", ""
+    else:
+        status, detail = verify(root, cfg, st)
     save_state(root, st)
+    if linked and not reviewed(root, all_tracked) and carried(root, "reviewed_files", diff) is not None:
+        mark_reviewed(root, all_tracked)
     if status == "red":
         problems.append("fast tests are red:\n" + detail)
     elif status == "env":
@@ -727,20 +805,112 @@ def report(problems):
     return clip("\n".join([head, tail(body, MAX_LINES), foot]), 2500)
 
 
+COMMIT_VALUE_OPTS = {"-m", "--message", "-F", "--file", "-c", "-C", "--reuse-message",
+                     "--reedit-message", "--author", "--date", "--fixup", "--squash", "-t",
+                     "--template", "--trailer", "--cleanup", "-S", "--gpg-sign"}
+
+
+def shell_path(p, cwd):
+    p = os.path.expanduser(p.strip("\"'"))
+    if os.name == "nt":
+        m = re.match(r"^/([a-zA-Z])(/|$)(.*)", p)
+        if m:
+            p = "%s:/%s" % (m.group(1), m.group(3))
+    return os.path.normpath(p if os.path.isabs(p) else os.path.join(cwd, p))
+
+
+def git_calls(command, cwd):
+    calls = []
+    for seg in re.split(r"&&|\|\||[;\n|]", command):
+        try:
+            tokens = [t.strip("\"'") for t in shlex.split(seg, posix=False)]
+        except ValueError:
+            tokens = seg.split()
+        while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
+            tokens = tokens[1:]
+        if not tokens:
+            continue
+        if tokens[0] in ("cd", "pushd", "Set-Location", "sl") and len(tokens) > 1:
+            cwd = shell_path(tokens[1], cwd)
+            continue
+        if tokens[0] not in ("git", "git.exe"):
+            continue
+        d, i = cwd, 1
+        while i < len(tokens) and tokens[i].startswith("-"):
+            if tokens[i] == "-C" and i + 1 < len(tokens):
+                d = shell_path(tokens[i + 1], d)
+                i += 2
+            elif tokens[i] == "-c":
+                i += 2
+            else:
+                i += 1
+        if i < len(tokens):
+            calls.append((d, tokens[i], tokens[i + 1:]))
+    return calls
+
+
+def rel_paths(root, d, args):
+    out = []
+    for a in args:
+        p = os.path.relpath(shell_path(a, d), root).replace(os.sep, "/")
+        out.append(p)
+    return out
+
+
+def commit_scope(root, calls, commit):
+    norm = os.path.normcase(root)
+    args = commit[2] if commit else []
+    whole, paths, i = False, [], 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith(("<", ">", "$(", "\"$(", "'$(", "`", "2>", "&")):
+            break
+        if a == "--":
+            paths += rel_paths(root, commit[0], args[i + 1:])
+            break
+        if a in COMMIT_VALUE_OPTS:
+            i += 2
+            continue
+        if a in ("-a", "--all") or re.match(r"^-[A-Za-z]*a[A-Za-z]*$", a) and not a.startswith("--"):
+            whole = True
+        elif not a.startswith("-"):
+            paths += rel_paths(root, commit[0], [a])
+        i += 1
+    for d, sub, rest in calls:
+        if sub not in ("add", "stage") or os.path.normcase(repo_root(d) or "") != norm:
+            continue
+        named = [a for a in rest if not a.startswith("-")]
+        if any(a in ("-A", "--all", "-u", "--update") for a in rest) or not named \
+                or any(a in (".", ":/", "*") for a in named):
+            whole = True
+        else:
+            paths += rel_paths(root, d, named)
+    if whole:
+        return True
+    if paths:
+        return paths
+    if staged_diff(root, False).strip():
+        return False
+    if "--amend" in args:
+        return None
+    return True
+
+
 def cmd_pre_bash(inp):
     command = (inp.get("tool_input") or {}).get("command") or ""
     if "commit" not in command or not GIT_COMMIT.search(command):
         return 0
     if skipping() or re.search(r"\b%s=1\b" % SKIP_ENV, command):
         return 0
-    root = repo_root(inp.get("cwd"))
+    calls = git_calls(command, inp.get("cwd") or ".")
+    commit = next((c for c in reversed(calls) if c[1] == "commit"), None)
+    root = repo_root(commit[0] if commit else inp.get("cwd"))
     cfg = load_config(root) if root else None
     if not cfg or (cfg.get("gates") or {}).get("commit") is False:
         return 0
-    # `git add … && git commit` stages after this hook runs: judge the whole working tree then.
-    all_tracked = bool(re.search(r"\scommit\b.*\s(-a|--all|-[A-Za-z]*a[A-Za-z]*)\b", command)
-                       or re.search(r"\bgit\s+(add|stage)\b", command)
-                       or not staged_diff(root, False).strip())
+    all_tracked = commit_scope(root, calls, commit)
+    if all_tracked is None:
+        return 0
     problems = commit_problems(root, cfg, all_tracked)
     if problems:
         st = load_state(root)
@@ -803,10 +973,10 @@ def cmd_mark_review(args):
     if not staged_diff(root, all_tracked).strip():
         print("nothing staged to mark", file=sys.stderr)
         return 1
-    h = diff_hash(root, all_tracked)
-    d = os.path.join(state_dir(root), "reviews")
-    os.makedirs(d, exist_ok=True)
-    open(os.path.join(d, h), "w").close()
+    h = mark_reviewed(root, all_tracked)
+    st = load_state(root)
+    remember_files(st, "reviewed_files", staged_diff(root, all_tracked), "review")
+    save_state(root, st)
     print("review recorded for diff %s" % h)
     return 0
 
@@ -865,13 +1035,13 @@ def cmd_status(_args):
     return 0
 
 
-def cmd_install_git_hooks(args):
-    root = repo_root(".")
-    if not root:
-        print("not a git repo", file=sys.stderr)
-        return 1
-    hooks_dir = git(root, "rev-parse", "--git-path", "hooks").strip()
-    hooks_dir = hooks_dir if os.path.isabs(hooks_dir) else os.path.join(root, hooks_dir)
+def hooks_path(root):
+    d = git(root, "rev-parse", "--git-path", "hooks").strip()
+    return d if os.path.isabs(d) else os.path.join(root, d)
+
+
+def install_hooks(root, append=False, only_missing=False):
+    hooks_dir = hooks_path(root)
     os.makedirs(hooks_dir, exist_ok=True)
     me = os.path.realpath(__file__)
     # $SENSEI_GATE first (tests, dev), then the newest installed sensei so plugin updates reach
@@ -883,7 +1053,7 @@ def cmd_install_git_hooks(args):
         "pre-commit": '%s\n[ -n "$g" ] && { python3 "$g" git-pre-commit || exit 1; }\n' % find,
         "prepare-commit-msg": '%s\n[ -n "$g" ] && python3 "$g" git-prepare-msg "$@"\n' % find,
     }
-    conflicts = []
+    installed, conflicts = [], []
     for name, body in bodies.items():
         path = os.path.join(hooks_dir, name)
         block = "%s start\n%s%s end\n" % (TAG, body, TAG)
@@ -891,8 +1061,10 @@ def cmd_install_git_hooks(args):
             with open(path, encoding="utf-8") as f:
                 old = f.read()
             if TAG in old:
+                if only_missing:
+                    continue
                 new = re.sub(r"%s start\n.*?%s end\n" % (TAG, TAG), lambda _: block, old, flags=re.S)
-            elif "--append" in args:
+            elif append:
                 new = old.rstrip("\n") + "\n\n" + block
             else:
                 conflicts.append(path)
@@ -902,6 +1074,33 @@ def cmd_install_git_hooks(args):
         with open(path, "w", encoding="utf-8") as f:
             f.write(new)
         os.chmod(path, 0o755)
+        installed.append(name)
+    return hooks_dir, installed, conflicts
+
+
+def repair_git_hooks(root, cfg):
+    if (cfg.get("gates") or {}).get("commit") is False:
+        return ""
+    try:
+        _, installed, conflicts = install_hooks(root, only_missing=True)
+    except OSError:
+        return ""
+    notes = []
+    if installed:
+        notes.append("[sensei] Missing git hooks reinstalled: %s." % ", ".join(installed))
+    if conflicts:
+        notes.append("[sensei] git hooks without sensei: %s. Tell the user once: `gate.py "
+                     "install-git-hooks --append` adds the gate to them."
+                     % ", ".join(os.path.basename(c) for c in conflicts))
+    return " ".join(notes)
+
+
+def cmd_install_git_hooks(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    hooks_dir, _, conflicts = install_hooks(root, append="--append" in args)
     if conflicts:
         print("existing hooks not touched (rerun with --append to add sensei to them): "
               + ", ".join(conflicts))
@@ -1051,14 +1250,15 @@ def cmd_retro(args):
         print(json.dumps({"retro": "off"}))
         return 0
     st = load_state(root)
-    base = args[args.index("--base") + 1] if "--base" in args else "HEAD~1"
+    ref = args[args.index("--ref") + 1] if "--ref" in args else "HEAD"
+    base = args[args.index("--base") + 1] if "--base" in args else ref + "~1"
     paths, lines = [], 0
-    for line in git(root, "diff", "--numstat", base, "HEAD").splitlines():
+    for line in git(root, "diff", "--numstat", base, ref).splitlines():
         parts = line.split("\t")
         if len(parts) == 3:
             paths.append(parts[2])
             lines += sum(int(x) for x in parts[:2] if x.isdigit())
-    trailer = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly)").strip()
+    trailer = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly)", ref).strip()
     card, branch = branch_card(root)
     events = st.get("events") or {}
     tokens = tokens_since(st.get("transcript"), st.get("task_start"))
@@ -1078,6 +1278,10 @@ def cmd_retro(args):
     facts["clean"] = bool(clean)
 
     if "--log" in args:
+        logged_key = "%s %s" % (git(root, "rev-parse", ref).strip(), base)
+        if st.get("retro_logged") == logged_key:
+            print("already logged for %s" % ref)
+            return 0
         i = args.index("--log")
         lesson = args[i + 1] if i + 1 < len(args) else ""
         kind = args[args.index("--type") + 1] if "--type" in args else "change"
@@ -1093,6 +1297,7 @@ def cmd_retro(args):
             f.write(row + "\n")
         for key in ("events", "task_start", "blocks", "ctx", "ctx_seen"):
             st.pop(key, None)
+        st["retro_logged"] = logged_key
         save_state(root, st)
         print(row)
         return 0
@@ -1513,7 +1718,7 @@ def draft_map(root):
 
 def read_map(root):
     """Sections of .sensei/project.md as lists of '- ' lines, or None."""
-    path = os.path.join(root, MAP_FILE)
+    path = os.path.join(config_root(root), MAP_FILE)
     if not os.path.isfile(path):
         return None
     out = {}
