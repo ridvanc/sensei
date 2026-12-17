@@ -22,6 +22,8 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.10.2**: `gate.py` her konsolda UTF-8 yazar. Windows'ta `learn-from` artık ASCII dışı harf içeren commit mesajında çökmez.
+
 **0.10.1**: çalışan bir uygulamanın kilitlediği çıktı yüzünden düşen build (`MSB3027`, "being used by another process", `EBUSY`) kırmızı değil "doğrulanamadı" olarak raporlanır. `detect` .NET için `--artifacts-path` önerir, böylece build'ler çalışan uygulamanın `bin/` klasörüne dokunmaz.
 
 **0.10.0**: Claude kullanmasa bile işini bir ekip arkadaşınınki gibi yap; kapılarda daha kısa bekleme.

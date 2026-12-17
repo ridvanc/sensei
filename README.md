@@ -20,6 +20,8 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.10.2**: `gate.py` prints UTF-8 on every console. On Windows, `learn-from` no longer crashes on a commit message with non-ASCII letters.
+
 **0.10.1**: a build that fails because a running app locks its output (`MSB3027`, "being used by another process", `EBUSY`) is reported as "could not verify", not as red. `detect` suggests `--artifacts-path` for .NET so builds stay off the running app's `bin/`.
 
 **0.10.0**: make your work like a teammate's, even when they don't use Claude; shorter gate waits.

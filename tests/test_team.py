@@ -112,6 +112,16 @@ class LearnFrom(unittest.TestCase):
         self.assertNotIn("Mine.tsx", out)
         self.assertLess(out.index("## component"), out.index("## hook"))
 
+    def test_non_ascii_commit_message_on_legacy_console(self):
+        r = Repo()
+        env = r.env({"GIT_AUTHOR_NAME": "Ana Demir", "GIT_AUTHOR_EMAIL": "ana@example.com"})
+        r.write("web/screens/OrderList.tsx", "x\n")
+        sh(r.root, "git", "add", "-A")
+        sh(r.root, "git", "commit", "-q", "-m", "s\u0131ralama d\u00fczeltildi", env=env)
+        code, out, err = r.tool("learn-from", "ana", PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        self.assertEqual(code, 0, err)
+        self.assertIn("## recent commits", out)
+
     def test_unknown_author_lists_authors(self):
         out = Repo().tool("learn-from", "nobody")[1]
         self.assertIn("no commits by 'nobody'", out)

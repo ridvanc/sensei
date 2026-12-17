@@ -2431,7 +2431,16 @@ TOOLS = {
 }
 
 
+def utf8_stdio():
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv):
+    utf8_stdio()
     if len(argv) < 2 or argv[1] not in {**HOOKS, **TOOLS}:
         print("usage: gate.py <%s>" % "|".join(list(HOOKS) + list(TOOLS)), file=sys.stderr)
         return 64
