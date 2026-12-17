@@ -20,6 +20,12 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.9.0**: one team, one Claude.
+- Team rules: `.sensei/team.md` is loaded into every developer's session and wins over personal preferences. Say "rule: …" to `/sensei:do`, or accept the offer after you correct Claude; `gate.py rule "<rule>"` appends it with your name and the date.
+- Learn from a teammate's screen: `/sensei:craft learn <file, branch, PR, URL or screenshot>` turns what makes it easy (defaults, remembered filters, bulk actions, inline edit, keyboard paths) into one-line patterns under `## Patterns` in `.sensei/taste.md`. Every screen built later, by anyone, takes the patterns that fit into its brief, and the critic checks them.
+- Shared across repos: `## Extends` in `team.md` or `taste.md` pulls the rules and patterns of another repo (for example an API and its UI). `gate.py taste` prints the merged bar.
+- Session start and `status` warn when `.sensei/` files are not in git, so teammates would not get them.
+
 **0.8.1**: gates that follow you into worktrees.
 - A linked worktree without its own `.sensei/` uses the main worktree's config, quality bar and map.
 - Verification travels with the change: a commit in a worktree passes the test and review checks for files whose exact diffs were green or reviewed in the main worktree. The trailer ends in `carried`.
@@ -148,6 +154,8 @@ Gates stay off in repos without `.sensei/config.json`, so installing the plugin 
 | "I don't like this screen" | **craft, redesign**: 2–3 wireframe directions, rebuilt step by step |
 | "works but rough" | **craft, polish**: a craft score and one or two rounds |
 | "why is theirs better than mine" | **craft, compare** |
+| "make mine as easy as Ana's orders screen" | **craft, learn**: its ease written as patterns in `.sensei/taste.md`, applied to every later screen |
+| "rule: run only the related test project" | **rule**: added to `.sensei/team.md`, followed by every developer's Claude |
 | "what should I fix first" | **audit** |
 | "my hook doesn't fire" | **checkup** of your Claude setup |
 | "refactor…" | **refactor**: behavior pinned by tests, then small steps |
@@ -236,7 +244,8 @@ Levels: L1 uses, L2 configures, L3 builds, L4 standardizes for the team. A level
 | `~/.claude/sensei/profile.md` | Your profile, levels, coach mode | No: personal |
 | `~/.claude/sensei/journal.md` | Retro lines and coach notes | No: personal |
 | `.sensei/config.json` | Commands, checks, gate settings | **Yes**: the team gets the same gates |
-| `.sensei/taste.md` | The project's quality bar | **Yes** |
+| `.sensei/team.md` | Team rules: how Claude works here, for everyone | **Yes** |
+| `.sensei/taste.md` | The project's quality bar and the team's UX patterns | **Yes** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI building blocks and the golden screen | **Yes** |
 | `.sensei/defects.md` | Escaped bugs: where they came from, which layer missed them, the guard added | **Yes** |
 | `.sensei/review.md` | Project review items added after escaped bugs | **Yes** |
@@ -264,7 +273,22 @@ To have Claude Code offer sensei to everyone who opens the repo, add this to the
 }
 ```
 
-Then commit `.sensei/config.json` and `.sensei/taste.md`. Each developer runs `/sensei:setup` once: it skips the parts that already exist and installs the git hooks locally.
+Then commit `.sensei/config.json`, `.sensei/team.md` and `.sensei/taste.md`. Each developer runs `/sensei:setup` once: it skips the parts that already exist and installs the git hooks locally.
+
+### Same behavior, same quality for everyone
+
+Each developer has their own Claude; what they share is in `.sensei/`, committed:
+
+- **How Claude works** (`team.md`): when one developer settles a way of working ("run only the related test project", "ask before touching migrations"), `/sensei:do rule: <rule>` adds it, and from the next session every developer's Claude follows it.
+- **What good looks like** (`taste.md`): when a teammate builds a screen that is easy to use, `/sensei:craft learn <that screen>` writes down its patterns. The next screen anyone builds starts with them in its brief.
+- **Several repos**: list the repo that holds the shared rules under `## Extends` in each repo's `team.md` and `taste.md`, as a path relative to the repo root or an absolute one:
+
+```markdown
+## Extends
+- ../shared-repo
+```
+
+If `.sensei/` is in `.gitignore` or `.git/info/exclude`, none of this reaches the team; session start says so.
 
 ## 9. Update and uninstall
 

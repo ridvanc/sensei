@@ -27,6 +27,8 @@ One script, many entry points:
     retro               facts for the retro at the end of /sensei:ship (--ref <commit>); --log appends to the journal once
     map                 draft project map (--write: .sensei/project.md if missing; --check: stale?)
     context "<task>"    which files to read for a task: matches, direct deps, tests, pattern refs
+    taste               the quality bar: principles, UX patterns, examples (with Extends)
+    rule "<rule>"       add a team rule to .sensei/team.md (--by <name>, --file <team.md>)
 
 Gates are off unless the repo has .sensei/config.json. Green is silent.
 Python 3.8+, standard library only.
@@ -342,6 +344,129 @@ def audit_priorities(path):
     return [i for i in items if not re.search(r"\[x\]|\(resolved", i, re.I)][:3]
 
 
+TEAM_FILE = os.path.join(".sensei", "team.md")
+TEAM_RULES_MAX = 12
+TEAM_TEMPLATE = """# Team rules
+
+How Claude works in this repo, for everyone who uses it. One rule per line, newest last.
+Add with `/sensei:do rule: <rule>`, or accept the offer after correcting Claude. Commit this file.
+
+## Extends
+
+## Rules
+"""
+
+
+def section_with_extends(path, name):
+    out = []
+    base = os.path.dirname(os.path.dirname(path))
+    for ref in section(path, "Extends"):
+        ref = ref.lstrip("- ").strip().strip("`")
+        if not ref:
+            continue
+        target = ref if os.path.isabs(ref) else os.path.normpath(os.path.join(base, ref))
+        if os.path.isdir(target):
+            target = os.path.join(target, ".sensei", os.path.basename(path))
+        if os.path.normcase(os.path.abspath(target)) != os.path.normcase(os.path.abspath(path)):
+            out.extend(section(target, name))
+    own = section(path, name)
+    return [l for l in out if l not in own] + own
+
+
+def team_rules(root):
+    path = os.path.join(config_root(root), TEAM_FILE)
+    return [l for l in section_with_extends(path, "Rules") if l.startswith("- ")]
+
+
+def unshared_files(root):
+    croot = config_root(root)
+    names = [n for n in ("config.json", "team.md", "taste.md", "project.md")
+             if os.path.isfile(os.path.join(croot, ".sensei", n))]
+    if not names:
+        return []
+    tracked = set(git(croot, "ls-files", "--", *[".sensei/" + n for n in names]).splitlines())
+    return [".sensei/" + n for n in names if ".sensei/" + n not in tracked]
+
+
+def taste_patterns(croot):
+    return [l for l in section_with_extends(os.path.join(croot, ".sensei", "taste.md"), "Patterns")
+            if l.startswith("- ")]
+
+
+def cmd_taste(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    path = os.path.join(config_root(root), ".sensei", "taste.md")
+    printed = False
+    for name in ("Principles", "Patterns", "Examples"):
+        lines = section_with_extends(path, name)
+        if lines:
+            print("## %s" % name)
+            print("\n".join(lines))
+            print()
+            printed = True
+    if not printed:
+        print("no .sensei/taste.md: run /sensei:craft learn <a screen you like> to start one")
+    return 0
+
+
+def cmd_rule(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    words, i = [], 0
+    while i < len(args):
+        if args[i] in ("--by", "--file"):
+            i += 2
+            continue
+        words.append(args[i])
+        i += 1
+    text = " ".join(words)
+    text = re.sub(r"\s+", " ", text).lstrip("- ").strip()
+    if not text:
+        print("usage: gate.py rule \"<rule>\" [--by <name>] [--file <team.md>]", file=sys.stderr)
+        return 1
+    path = _opt(args, "--file") or os.path.join(config_root(root), TEAM_FILE)
+    path = path if os.path.isabs(path) else os.path.join(root, path)
+    if os.path.isdir(path):
+        path = os.path.join(path, TEAM_FILE)
+    existing = section_with_extends(path, "Rules") if os.path.isfile(path) else []
+    if any(re.sub(r"\s+\(.*?\)$", "", l[2:]).strip().lower() == text.lower() for l in existing):
+        print("already a rule: %s" % text)
+        return 0
+    by = _opt(args, "--by") or git(root, "config", "user.name").strip() or "unknown"
+    line = "- %s (%s, %s)" % (text, by, datetime.date.today().isoformat())
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.isfile(path):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(TEAM_TEMPLATE)
+    with open(path, encoding="utf-8") as f:
+        body = f.read()
+    lines = body.splitlines()
+    try:
+        start = lines.index("## Rules")
+    except ValueError:
+        lines += ["", "## Rules"]
+        start = len(lines) - 1
+    end = start + 1
+    while end < len(lines) and not lines[end].startswith("## "):
+        end += 1
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    lines.insert(end, line)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines).rstrip("\n") + "\n")
+    print(line)
+    return 0
+
+
+def _opt(args, name):
+    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+
+
 def cmd_session_start(inp):
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
     root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
@@ -353,6 +478,17 @@ def cmd_session_start(inp):
         out.append("[sensei] Developer (senior peer; never explain basics):")
         out.extend(summary)
 
+    if root:
+        rules = team_rules(root)
+        if rules:
+            out.append("[sensei] Team rules (.sensei/team.md): how Claude works here for everyone; "
+                       "they win over personal preferences:")
+            out.extend(clip(r, 160) for r in rules[-TEAM_RULES_MAX:])
+        unshared = unshared_files(root)
+        if unshared:
+            out.append("[sensei] %s not in git: teammates and fresh clones do not get them. "
+                       "Mention once if the user works with others." % ", ".join(unshared))
+
     if cfg:
         out.append(
             "[sensei] Gates are on in this repo: edits get a fast check, a turn with changes ends "
@@ -360,10 +496,15 @@ def cmd_session_start(inp):
             "one. Only if the user explicitly says to skip, prefix the command with SENSEI_SKIP=1."
         )
         croot = config_root(root)
-        taste = section(os.path.join(croot, ".sensei", "taste.md"), "Principles")
+        taste = section_with_extends(os.path.join(croot, ".sensei", "taste.md"), "Principles")
         if taste:
             out.append("Quality bar (.sensei/taste.md), for user-facing work:")
             out.extend(taste[-8:])
+        patterns = taste_patterns(croot)
+        if patterns:
+            out.append("[sensei] %d UX patterns from the team's best screens (.sensei/taste.md). "
+                       "Before building or changing a screen, run `gate.py taste` and apply every "
+                       "pattern whose 'When' fits." % len(patterns))
         if inp.get("transcript_path") or inp.get("source") in ("startup", "clear", "compact"):
             st = load_state(root)
             if inp.get("transcript_path"):
@@ -1031,6 +1172,8 @@ def cmd_status(_args):
         "git_hooks": {n: ours(n) for n in ("pre-commit", "prepare-commit-msg")},
         "commits_30d": counts,
         "project_map": map_check(root)["map"],
+        "team_rules": len(team_rules(root)),
+        "not_in_git": unshared_files(root),
     }, indent=1))
     return 0
 
@@ -2079,6 +2222,8 @@ TOOLS = {
     "report": cmd_report,
     "map": cmd_map,
     "context": cmd_context,
+    "rule": cmd_rule,
+    "taste": cmd_taste,
 }
 
 

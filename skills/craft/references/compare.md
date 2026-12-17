@@ -57,6 +57,8 @@ Turn the gaps into two to four one-line principles. Offer to append them to `.se
 - Good: <path or link>: <why>
 ```
 
+When a gap is a behavior the reference has and B lacks (a default, a shortcut, a bulk action), write it as a pattern under `## Patterns` in the shape `learn.md` uses, not as a principle.
+
 Show the lines before writing them. These principles are loaded into every future session, so keep each one short and concrete.
 
 ## 7. Next step

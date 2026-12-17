@@ -22,6 +22,12 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.9.0**: tek ekip, tek Claude.
+- Ekip kuralları: `.sensei/team.md` her geliştiricinin oturumuna yüklenir ve kişisel tercihlerin önüne geçer. `/sensei:do`'ya "rule: …" de ya da Claude'u düzelttikten sonra gelen öneriyi kabul et; `gate.py rule "<kural>"` kuralı adın ve tarihle ekler.
+- Ekip arkadaşının ekranından öğren: `/sensei:craft learn <dosya, branch, PR, URL ya da ekran görüntüsü>` ekranı kolay yapan şeyleri (varsayılanlar, hatırlanan filtreler, toplu işlemler, satır içi düzenleme, klavye yolları) `.sensei/taste.md` içinde `## Patterns` altına tek satırlık desenler olarak yazar. Sonra kim yaparsa yapsın her ekran, uyan desenleri brief'ine alır ve critic onları kontrol eder.
+- Repolar arası paylaşım: `team.md` ya da `taste.md` içindeki `## Extends` başka bir reponun kurallarını ve desenlerini çeker (örneğin bir API ve onun arayüzü). `gate.py taste` birleşik çıtayı basar.
+- `.sensei/` dosyaları git'te değilse oturum başı ve `status` uyarır; aksi halde ekip arkadaşları onları almaz.
+
 **0.8.1**: worktree'lerde de çalışan kapılar.
 - Kendi `.sensei/` klasörü olmayan bir worktree, ana worktree'nin config, kalite çıtası ve haritasını kullanır.
 - Doğrulama değişiklikle birlikte taşınır: worktree'deki commit, ana worktree'de birebir aynı diff'i yeşil ya da review edilmiş dosyalar için test ve review kontrolünü geçer. Trailer `carried` ile biter.
@@ -149,7 +155,8 @@ Repo başına bir kez, yaklaşık beş dakika:
 | "faturalar tablosuna export butonu ekle" | **craft, değişiklik**: aynısı, üstüne bugünkü akış ve bozulmaması gerekenler |
 | "bu ekranı beğenmiyorum" | **craft, redesign**: 2-3 wireframe yönü, adım adım yeniden kurma |
 | "çalışıyor ama kaba" | **craft, cila**: craft skoru ve bir iki tur |
-| "onunki neden benimkinden iyi" | **craft, karşılaştırma** |
+| "benimki de Ana'nın sipariş ekranı kadar kolay olsun" | **craft, learn**: o ekranın kolaylığı `.sensei/taste.md` içine desen olarak yazılır, sonraki her ekrana uygulanır |
+| "rule: yalnızca ilgili test projesini çalıştır" | **rule**: `.sensei/team.md`'ye eklenir, her geliştiricinin Claude'u uyar |
 | "önce neyi düzelteyim" | **audit** |
 | "hook'um çalışmıyor" | Claude kurulumunun **checkup**'ı |
 | "refactor…" | **refactor**: davranış testlerle sabitlenir, sonra küçük adımlar |
@@ -238,7 +245,8 @@ Seviyeler: L1 kullanır, L2 yapılandırır, L3 inşa eder, L4 ekip için standa
 | `~/.claude/sensei/profile.md` | Profil, seviyeler, koç modu | Hayır: kişisel |
 | `~/.claude/sensei/journal.md` | Retro satırları ve koç notları | Hayır: kişisel |
 | `.sensei/config.json` | Komutlar, kontroller, kapı ayarları | **Evet**: ekip aynı kapılarla çalışır |
-| `.sensei/taste.md` | Projenin kalite çıtası | **Evet** |
+| `.sensei/team.md` | Ekip kuralları: Claude'un burada herkes için nasıl çalıştığı | **Evet** |
+| `.sensei/taste.md` | Projenin kalite çıtası ve ekibin UX desenleri | **Evet** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI yapı taşları ve altın ekran | **Evet** |
 | `.sensei/defects.md` | Kaçan bug'lar: nereden geldi, hangi katman kaçırdı, hangi koruma eklendi | **Evet** |
 | `.sensei/project.md` | Proje haritası: katmanlar, referans uygulamalar, sözlük, kısıtlar | **Evet** |
@@ -266,7 +274,22 @@ Repoyu açan herkese Claude Code'un sensei'yi önermesi için projenin `.claude/
 }
 ```
 
-Sonra `.sensei/config.json` ve `.sensei/taste.md` dosyalarını commit'le. Her geliştirici `/sensei:setup`'ı bir kez çalıştırır: var olan kısımları atlar ve git hook'larını yerelde kurar.
+Sonra `.sensei/config.json`, `.sensei/team.md` ve `.sensei/taste.md` dosyalarını commit'le. Her geliştirici `/sensei:setup`'ı bir kez çalıştırır: var olan kısımları atlar ve git hook'larını yerelde kurar.
+
+### Herkes için aynı davranış, aynı kalite
+
+Her geliştiricinin kendi Claude'u var; ortak olan, commit'lenmiş `.sensei/` içindedir:
+
+- **Claude nasıl çalışır** (`team.md`): bir geliştirici bir çalışma şeklini belirlediğinde ("yalnızca ilgili test projesini çalıştır", "migration'a dokunmadan önce sor") `/sensei:do rule: <kural>` onu ekler. Sonraki oturumdan itibaren herkesin Claude'u ona uyar.
+- **İyi neye benzer** (`taste.md`): bir ekip arkadaşı kullanımı kolay bir ekran yaptığında `/sensei:craft learn <o ekran>` desenlerini yazar. Kim yaparsa yapsın sonraki ekran onlarla, brief'inde başlar.
+- **Birden çok repo**: ortak kuralları tutan repoyu her reponun `team.md` ve `taste.md` dosyasında `## Extends` altına yaz; yol repo köküne göre göreli ya da mutlak olabilir:
+
+```markdown
+## Extends
+- ../shared-repo
+```
+
+`.sensei/` `.gitignore` ya da `.git/info/exclude` içindeyse bunların hiçbiri ekibe ulaşmaz; oturum başı bunu söyler.
 
 ## 9. Güncelleme ve kaldırma
 

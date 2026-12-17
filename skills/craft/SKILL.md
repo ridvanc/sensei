@@ -19,18 +19,19 @@ Talk to the user in their language. The files below are in `references/`, next t
 | redesign | the user dislikes an existing screen | `redesign.md` |
 | polish | it works but feels rough | `polish.md` |
 | compare | "why is theirs better than mine" | `compare.md` |
+| learn | "make mine as easy as this screen", "use what X did on the orders page", a teammate's screen | `learn.md` |
 
-`craft-checklist.md` is the scoring bar for all modes. `.sensei/taste.md`, if it exists, raises it.
+`craft-checklist.md` is the scoring bar for all modes. `.sensei/taste.md`, if it exists, raises it: read it with `GATE taste` (it includes the repos listed under `## Extends`). `GATE` means `python3 <plugin root>/hooks/gate.py`.
 
 ## Build order (new and change)
 
 `LOOK` means `node <plugin root>/scripts/look.mjs`; the plugin root is two levels above this skill's directory.
 
 1. **Understand**: the brief asks at most four questions in one batch, with your guesses filled in: who uses it, what question they open it with, what success looks like, constraints. Ask only what you cannot infer from the repo. Its output: the brief, an acceptance list and a state list.
-2. **Reference**: read `.sensei/ui.md` and look at the golden screen in `.sensei/ref/`. Build with those components, tokens and words; do not invent a new style. Without `ui.md`, find the equivalents yourself and suggest `/sensei:setup ui` once.
+2. **Reference**: read `.sensei/ui.md` and look at the golden screen in `.sensei/ref/`. Build with those components, tokens and words; do not invent a new style. From `GATE taste`, list the patterns whose `When` fits this screen: each one becomes an item of the acceptance list, built with its `How`. Without `ui.md`, find the equivalents yourself and suggest `/sensei:setup ui` once.
 3. **Build**: structure first, then every state (default, empty, loading, error, partial, many rows, no permission), copy last.
 4. **Look** (script, no model tokens): write `.sensei/look/<screen>.json` with one entry per state, faking the API with `page.route` (format in the script's header), and run `LOOK .sensei/look/<screen>.json`. Fix every console error, page error, horizontal overflow and critical axe finding it reports before going on. Check words with page text, not screenshots. If Playwright or the dev server is not available, say so and reason through the states from the code instead.
-5. **Critique**: medium and large screens only. Start the `critic` agent with at most 6 screenshots from `.sensei/look/<screen>/`, the brief, `references/craft-checklist.md`, `.sensei/taste.md` and the golden screen if they exist. It never sees code.
+5. **Critique**: medium and large screens only. Start the `critic` agent with at most 6 screenshots from `.sensei/look/<screen>/`, the brief, `references/craft-checklist.md`, the output of `GATE taste` saved to `.sensei/look/<screen>/taste.md`, and the golden screen if they exist. It never sees code.
 6. **Polish**: if the score is under the bar (`taste.md`, default 80%), fix the top three gaps, rerun the look script for the changed states only (`--only empty,error`), and ask the critic again with only those screenshots. Two rounds at most; then report what is still below the bar.
 7. **Proof**: copy `templates/state-spec.ts` (at the plugin root) next to the project's e2e tests, fill in the states, and run it. It stays in the repo; `/sensei:ship` lists it in the PR.
 

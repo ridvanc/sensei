@@ -32,11 +32,13 @@ First row that fits:
 | Changing an existing screen or feature | "add a column/filter to…", "change how … works" | `../craft/SKILL.md`, change |
 | An existing screen they dislike | "I don't like", "redo", "confusing" | `../craft/SKILL.md`, redesign |
 | Works but feels rough | "make it nicer", "more professional", "polish" | `../craft/SKILL.md`, polish |
+| A teammate's screen to learn from | "make mine as easy as X's screen", "use what they did on…" | `../craft/SKILL.md`, learn |
 | Two things side by side | two screenshots, "why is theirs better" | `../craft/SKILL.md`, compare |
 | Shipping | "review", "ready to merge?", "commit", "PR" | tell them to run `/sensei:ship` |
 | Repo health | "what should I fix first", "is this repo AI-ready" | `../setup/references/audit.md` |
 | Claude Code setup | CLAUDE.md, hooks, permissions, skills, MCP | `../setup/references/checkup.md` |
 | The user themself | "my profile", "my level", "coach mode" | `../setup/references/onboard.md` or `references/coach.md` |
+| How Claude should work here, for everyone | "rule: …", "from now on always…", "never do X in this repo", "teach the team that…" | **rule** (section 5b) |
 | Restructuring without behavior change | "refactor", "clean up", "split this" | `references/refactor.md` |
 | Bringing parallel work together | "merge the worktrees", "integrate the agents' branches" | `references/integrate.md` |
 | Anything else | a script, a question, a small change | **direct** |
@@ -79,6 +81,17 @@ If the user says a gate block was wrong, record it first: `GATE fp "<why, a few 
 ## 5. Direct
 
 Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.
+
+## 5b. Rule
+
+Team rules live in `.sensei/team.md` and reach every developer's session through the SessionStart hook, so Claude behaves the same for everyone in the repo.
+
+1. Rewrite the request as one imperative line, specific to this repo and testable by a reviewer ("Run only the related test project with `--filter`", not "be careful with tests"). Personal taste (tone, language, verbosity) goes in the profile, not here.
+2. If it contradicts a rule already loaded, show both and ask which one stays.
+3. `GATE rule "<rule>"`. For a rule shared by several repos, add `--file <path to the shared repo>` and tell the user the other repos pick it up through `## Extends` in their own `team.md`.
+4. Follow the rule from now on in this session too. Tell the user that `.sensei/team.md` must be committed for teammates to get it.
+
+When the user corrects how you work and the correction would apply to anyone in this repo ("don't run the whole suite", "always ask before touching migrations"), follow it, then offer once at the close: "Make it a team rule? → `<one line>`". Add it only on yes.
 
 ## 6. Close
 

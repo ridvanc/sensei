@@ -41,6 +41,8 @@ Run the fast test once now and time it. If it is red **before** any change, stop
 - `.sensei/config.json` as in `references/config.md`.
 - `.sensei/.gitignore` with `state/`, `now/` and `look/*/` (screenshots; the look specs stay).
 - Tell the user `.sensei/config.json` is meant to be committed, so the team gets the same gates.
+- Ask once: "Any working rules Claude should follow here for everyone (test scope, what to ask before, branches)?" Add each answer with `GATE rule "<rule>"`. If the repo belongs to a product split across repos, offer `## Extends` in `.sensei/team.md` pointing at the repo that holds the shared rules.
+- If `GATE status` lists anything under `not_in_git` (for example `.sensei/` is in `.gitignore` or `.git/info/exclude`), say that teammates will not get those files and ask before changing the ignore rule.
 
 ## 4. Git hooks
 
