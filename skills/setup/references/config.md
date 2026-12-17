@@ -8,6 +8,7 @@ The gates read this file. No file, no gates: every hook exits at once.
     "build": "dotnet build App.sln",
     "test_fast": "dotnet test tests/App.UnitTests",
     "test": "dotnet test App.sln",
+    "test_files": "dotnet test App.sln --no-restore --filter \"{names}\"",
     "web_test": { "run": "npm test", "cwd": "web" },
     "web_lint": { "run": "npm run lint", "cwd": "web" },
     "dev": { "run": "npm run dev", "cwd": "web" }
@@ -29,6 +30,7 @@ The gates read this file. No file, no gates: every hook exits at once.
 | Key | Used by | Notes |
 |---|---|---|
 | `commands.test_fast` | Stop gate, commit gate | Falls back to `test`, then `build`. Runs from the repo root, or from `cwd`. |
+| `commands.test_files` | Stop gate | Optional; recommended when the fast test takes more than a minute. When set, the Stop gate runs only the test files written or changed since the last green run, with this command, and nothing when none were. The full `test_fast` runs once, at commit (skipped when `gate.py run test` was green for the same tree). Placeholders: `{files}` (paths, quoted, relative to `cwd`), `{names}` (file names without extension, joined by `\|`, for `dotnet test --filter`), `{dirs}` (their folders, for `go test`). |
 | `commands.test` and other keys | `/sensei:ship` | Any extra key is run by ship as part of the full check. `dev` is never run by gates. |
 | `checks` | Edit gate | `{file}` becomes the edited file's path, relative to the repo root (quoted). A red check sends its last 20 lines back to Claude. |
 | `shared_paths` | Commit gate | Any staged change here needs a review mark. |
@@ -51,7 +53,7 @@ A good fast test:
 What the gates do:
 
 - **Edit**: runs matching `checks` on the edited file. Silent when green.
-- **Stop**: if code changed since the last green run, runs `test_fast`. Red: blocks the turn with the last 20 lines, at most twice per turn, then marks the change unverified. The same failure in the next turn is not blocked again.
+- **Stop**: if code changed since the last green run, runs `test_fast`, or with `test_files` only the new and changed test files. Red: blocks the turn with the last 20 lines, at most twice per turn, then marks the change unverified. The same failure in the next turn is not blocked again.
 - **Commit** (PreToolUse on `git commit`, and the git `pre-commit` hook): scans the staged diff for weakened tests, silencers without a reason comment, empty catches, debug leftovers and secrets; makes sure `test_fast` is green for the current tree; needs a review mark (`gate.py mark-review`) for large or shared changes.
 - **Log**: every block, skip and unverified turn goes to `.sensei/state/events.jsonl` in the main worktree, shared by all worktrees. `gate.py fp "<reason>"` marks the latest block as a false positive; `gate.py report [--days N]` summarizes the period.
 - **Trailer**: `prepare-commit-msg` adds `Sensei-Verified: build,test[,review]`, or `skipped` when `SENSEI_SKIP=1`.

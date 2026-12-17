@@ -22,6 +22,11 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.10.0**: Claude kullanmasa bile işini bir ekip arkadaşınınki gibi yap; kapılarda daha kısa bekleme.
+- `/sensei:craft learn <isim>`: `gate.py learn-from "<isim>"` o kişinin en çok dokunduğu dosyaları türüne göre bulur (component, hook, endpoint, servis, test). Ekranları `.sensei/taste.md` içinde UX deseni olur; dosyaları `.sensei/project.md` içinde sonraki her işin örnek aldığı referans uygulama olur.
+- Daha kısa bekleme: `commands.test_files` ile tur sonunda yalnızca bu işte yazılan ya da değişen test dosyaları koşar (değişen yoksa hiçbir şey koşmaz); tam hızlı test bir kez, commit'te koşar. `ship` tam testi `gate.py run test` ile koşar ve yeşil sonucu kaydeder, böylece commit kapısı testleri ikinci kez koşmaz. `detect` vitest, jest, pytest, dotnet ve go için `test_files` önerir.
+- Kontrol edilebilir desenler: bir desen ``Check: `<glob>` ~ `<regex>` `` taşıyabilir. `gate.py patterns` glob'a uyup deseni taşımayan değişmiş dosyaları listeler; craft bunu kurduktan sonra çalıştırır, `ship` her birini review bulgusu yapar.
+
 **0.9.0**: tek ekip, tek Claude.
 - Ekip kuralları: `.sensei/team.md` her geliştiricinin oturumuna yüklenir ve kişisel tercihlerin önüne geçer. `/sensei:do`'ya "rule: …" de ya da Claude'u düzelttikten sonra gelen öneriyi kabul et; `gate.py rule "<kural>"` kuralı adın ve tarihle ekler.
 - Ekip arkadaşının ekranından öğren: `/sensei:craft learn <dosya, branch, PR, URL ya da ekran görüntüsü>` ekranı kolay yapan şeyleri (varsayılanlar, hatırlanan filtreler, toplu işlemler, satır içi düzenleme, klavye yolları) `.sensei/taste.md` içinde `## Patterns` altına tek satırlık desenler olarak yazar. Sonra kim yaparsa yapsın her ekran, uyan desenleri brief'ine alır ve critic onları kontrol eder.
@@ -155,7 +160,7 @@ Repo başına bir kez, yaklaşık beş dakika:
 | "faturalar tablosuna export butonu ekle" | **craft, değişiklik**: aynısı, üstüne bugünkü akış ve bozulmaması gerekenler |
 | "bu ekranı beğenmiyorum" | **craft, redesign**: 2-3 wireframe yönü, adım adım yeniden kurma |
 | "çalışıyor ama kaba" | **craft, cila**: craft skoru ve bir iki tur |
-| "benimki de Ana'nın sipariş ekranı kadar kolay olsun" | **craft, learn**: o ekranın kolaylığı `.sensei/taste.md` içine desen olarak yazılır, sonraki her ekrana uygulanır |
+| "benimki de Ana'nın sipariş ekranı kadar kolay olsun", "Ana'dan öğren" | **craft, learn**: ekranları `.sensei/taste.md` içinde desen, dosyaları `.sensei/project.md` içinde referans olur; sonraki her ekrana uygulanır, `ship`'te kontrol edilir |
 | "rule: yalnızca ilgili test projesini çalıştır" | **rule**: `.sensei/team.md`'ye eklenir, her geliştiricinin Claude'u uyar |
 | "önce neyi düzelteyim" | **audit** |
 | "hook'um çalışmıyor" | Claude kurulumunun **checkup**'ı |
@@ -199,7 +204,7 @@ Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanma
 |---|---|---|
 | Edit kontrolü | her Edit ya da Write sonrası | Eşleşen dosya kontrollerini koşar. Kırmızı kontrol son 20 satırı Claude'a döner. |
 | Ajan | bir subagent bitirirken, çoğunlukla kendi worktree'sinde | Aynı kontrol: ajan kırmızı işi teslim edemez. |
-| Doğrulama | Claude kod değiştiren bir turu bitirirken | Bu ağaç daha önce geçmediyse hızlı testi koşar. Kırmızıysa Claude çalışmaya devam eder, turda en fazla iki kez; sonra değişiklik doğrulanmamış olarak işaretlenir. Veritabanı ya da servis kapalıysa sonuç kırmızı değil "doğrulanamadı" olarak raporlanır. |
+| Doğrulama | Claude kod değiştiren bir turu bitirirken | Bu ağaç daha önce geçmediyse hızlı testi koşar; `test_files` varsa yalnızca bu işte yazılan ya da değişen test dosyalarını. Kırmızıysa Claude çalışmaya devam eder, turda en fazla iki kez; sonra değişiklik doğrulanmamış olarak işaretlenir. Veritabanı ya da servis kapalıysa sonuç kırmızı değil "doğrulanamadı" olarak raporlanır. |
 | Commit | `git commit` sırasında, Claude'dan da terminalden de | Stage'lenmiş diff'i tarar, bu ağaç için hızlı testin yeşil olduğundan emin olur, büyük ya da paylaşılan değişiklikte review ister. |
 | Trailer | git hook'larıyla her commit'te | `Sensei-Verified: build,test,review` ya da `skipped`. |
 | Tutarlılık | bir UI dosyası düzenlendikten sonra | Token dosyaları dışındaki ham hex renkleri, inline style'ları ve keyfi değerleri (`w-[37px]`) gösterir. Varsayılan olarak ipucudur; `"consistency": "block"` commit kuralına çevirir. |
@@ -282,6 +287,7 @@ Her geliştiricinin kendi Claude'u var; ortak olan, commit'lenmiş `.sensei/` i�
 
 - **Claude nasıl çalışır** (`team.md`): bir geliştirici bir çalışma şeklini belirlediğinde ("yalnızca ilgili test projesini çalıştır", "migration'a dokunmadan önce sor") `/sensei:do rule: <kural>` onu ekler. Sonraki oturumdan itibaren herkesin Claude'u ona uyar.
 - **İyi neye benzer** (`taste.md`): bir ekip arkadaşı kullanımı kolay bir ekran yaptığında `/sensei:craft learn <o ekran>` desenlerini yazar. Kim yaparsa yapsın sonraki ekran onlarla, brief'inde başlar.
+- **Claude kullanmayan bir ekip arkadaşı**: `/sensei:craft learn <adı>` onun işini git geçmişinden okur. En iyi ekranlarını ve dosyalarını seç; desenleri ve referans dosyaları sana geçer, `ship` birini kaçıran değişmiş dosyayı işaretler.
 - **Birden çok repo**: ortak kuralları tutan repoyu her reponun `team.md` ve `taste.md` dosyasında `## Extends` altına yaz; yol repo köküne göre göreli ya da mutlak olabilir:
 
 ```markdown
@@ -341,7 +347,7 @@ Kapılar repoda `.sensei/config.json` ister. Durumu görmek için argümansız `
 Hızlı test temiz bir checkout'ta yeşil olmalı; setup bunu kontrol eder. `.sensei/config.json` içindeki `commands.test_fast` komutunu daralt ya da testi düzelt. Aynı hata yalnızca bir kez bloklanır, her turda tekrar etmez.
 
 **Hızlı test çok yavaş.**
-`test_fast`'i yalnızca unit testlere yönlendir, örneğin tek bir test projesi ya da `npm run test:unit`. Tam suite `test`'e aittir; onu yalnızca `ship` koşar.
+`commands.test_files` ekle (örneğin `npx --no-install vitest run {files}` ya da `dotnet test App.sln --filter "{names}"`): tur sonunda yalnızca bu işte yazılan ya da değişen testler koşar, hızlı test bir kez, commit'te koşar. Ayrıca `test_fast`'i yalnızca unit testlere yönlendir, örneğin tek bir test projesi ya da `npm run test:unit`. Tam suite `test`'e aittir; onu yalnızca `ship` koşar.
 
 **Bir tarama kuralı bu satır için yanlış.**
 Gerekçe yorumu ekle ya da satıra `sensei-allow` yaz. Bir kural sık yanılıyorsa satırla birlikte issue aç.

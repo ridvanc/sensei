@@ -33,6 +33,7 @@ Then confirm with the user in **one** batch, showing your best guesses:
 2. **Full test**: what `/sensei:ship` runs before a commit.
 3. **Per-file checks** after each edit: lint, format or a type check that takes a file. Keep each under ~10 seconds; drop a check that cannot take a single file.
 4. **Shared code**: paths where any change needs a review (for example `src/Shared/**`, `packages/ui/**`). Can be empty.
+5. **New tests only** (`test_files`): `detect` suggests one for vitest, jest, pytest, dotnet and go. With it, the end of a turn runs only the test files written or changed in this work, and the full fast test runs once at commit. Recommend it when the fast test takes more than a minute.
 
 Run the fast test once now and time it. If it is red **before** any change, stop and tell the user: the gate would block every turn. Agree on a narrower command or fix first. If it fails because a database or service is down, note which one; the gate reports such runs as "could not verify" instead of blocking.
 

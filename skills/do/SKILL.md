@@ -32,7 +32,7 @@ First row that fits:
 | Changing an existing screen or feature | "add a column/filter to…", "change how … works" | `../craft/SKILL.md`, change |
 | An existing screen they dislike | "I don't like", "redo", "confusing" | `../craft/SKILL.md`, redesign |
 | Works but feels rough | "make it nicer", "more professional", "polish" | `../craft/SKILL.md`, polish |
-| A teammate's screen to learn from | "make mine as easy as X's screen", "use what they did on…" | `../craft/SKILL.md`, learn |
+| A teammate's work to learn from | "make mine as easy as X's screen", "use what they did on…", "I want my work to be like X's" | `../craft/SKILL.md`, learn |
 | Two things side by side | two screenshots, "why is theirs better" | `../craft/SKILL.md`, compare |
 | Shipping | "review", "ready to merge?", "commit", "PR" | tell them to run `/sensei:ship` |
 | Repo health | "what should I fix first", "is this repo AI-ready" | `../setup/references/audit.md` |

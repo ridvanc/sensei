@@ -20,6 +20,11 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.10.0**: make your work like a teammate's, even when they don't use Claude; shorter gate waits.
+- `/sensei:craft learn <name>`: `gate.py learn-from "<name>"` finds the files that person touched most, grouped by kind (components, hooks, endpoints, services, tests). Their screens become UX patterns in `.sensei/taste.md`; their files become the reference implementations in `.sensei/project.md` that every later task copies.
+- Shorter waits: with `commands.test_files` the end of a turn runs only the test files written or changed in this work (none changed, nothing runs); the full fast test runs once, at commit. `ship` runs the full test with `gate.py run test`, which records the green run, so the commit gate doesn't run the tests a second time. `detect` suggests `test_files` for vitest, jest, pytest, dotnet and go.
+- Checkable patterns: a pattern can carry ``Check: `<glob>` ~ `<regex>` ``. `gate.py patterns` lists changed files that match the glob but miss the pattern; craft runs it after building, and `ship` turns each one into a review finding.
+
 **0.9.0**: one team, one Claude.
 - Team rules: `.sensei/team.md` is loaded into every developer's session and wins over personal preferences. Say "rule: …" to `/sensei:do`, or accept the offer after you correct Claude; `gate.py rule "<rule>"` appends it with your name and the date.
 - Learn from a teammate's screen: `/sensei:craft learn <file, branch, PR, URL or screenshot>` turns what makes it easy (defaults, remembered filters, bulk actions, inline edit, keyboard paths) into one-line patterns under `## Patterns` in `.sensei/taste.md`. Every screen built later, by anyone, takes the patterns that fit into its brief, and the critic checks them.
@@ -154,7 +159,7 @@ Gates stay off in repos without `.sensei/config.json`, so installing the plugin 
 | "I don't like this screen" | **craft, redesign**: 2–3 wireframe directions, rebuilt step by step |
 | "works but rough" | **craft, polish**: a craft score and one or two rounds |
 | "why is theirs better than mine" | **craft, compare** |
-| "make mine as easy as Ana's orders screen" | **craft, learn**: its ease written as patterns in `.sensei/taste.md`, applied to every later screen |
+| "make mine as easy as Ana's orders screen", "learn from Ana" | **craft, learn**: her screens become patterns in `.sensei/taste.md`, her files the references in `.sensei/project.md`; applied to every later screen and checked at `ship` |
 | "rule: run only the related test project" | **rule**: added to `.sensei/team.md`, followed by every developer's Claude |
 | "what should I fix first" | **audit** |
 | "my hook doesn't fire" | **checkup** of your Claude setup |
@@ -198,7 +203,7 @@ You don't have to type `/sensei:do`. Ask in plain words ("build the billing scre
 |---|---|---|
 | Edit check | after each Edit or Write | Runs the matching per-file checks. A red check sends its last 20 lines back to Claude. |
 | Agent | when a subagent finishes, often in its own worktree | The same check: an agent can't hand back red work. |
-| Verify | when Claude ends a turn that changed code | Runs your fast test unless this exact tree already passed. Red: Claude keeps working, at most twice per turn; then the change is marked unverified. A database or service that is down is reported as "could not verify", not as red. |
+| Verify | when Claude ends a turn that changed code | Runs your fast test unless this exact tree already passed; with `test_files`, only the test files written or changed in this work. Red: Claude keeps working, at most twice per turn; then the change is marked unverified. A database or service that is down is reported as "could not verify", not as red. |
 | Commit | on `git commit`, from Claude or from your terminal | Scans the staged diff, makes sure the fast test is green for this tree, and asks for a review on large or shared changes. |
 | Trailer | on every commit with the git hooks | `Sensei-Verified: build,test,review`, or `skipped`. |
 | Consistency | after editing a UI file | Points out raw hex colors, inline styles and arbitrary values (`w-[37px]`) outside token files. A hint by default; `"consistency": "block"` makes it a commit rule. |
@@ -281,6 +286,7 @@ Each developer has their own Claude; what they share is in `.sensei/`, committed
 
 - **How Claude works** (`team.md`): when one developer settles a way of working ("run only the related test project", "ask before touching migrations"), `/sensei:do rule: <rule>` adds it, and from the next session every developer's Claude follows it.
 - **What good looks like** (`taste.md`): when a teammate builds a screen that is easy to use, `/sensei:craft learn <that screen>` writes down its patterns. The next screen anyone builds starts with them in its brief.
+- **A teammate who doesn't use Claude**: `/sensei:craft learn <their name>` reads their work from git history. Pick their best screens and files; you get their patterns and reference files, and `ship` flags a changed file that misses one.
 - **Several repos**: list the repo that holds the shared rules under `## Extends` in each repo's `team.md` and `taste.md`, as a path relative to the repo root or an absolute one:
 
 ```markdown
@@ -340,7 +346,7 @@ Gates need `.sensei/config.json` in the repo. Run `/sensei:do` with no words to 
 The fast test must be green on a clean checkout; setup checks this. Narrow `commands.test_fast` in `.sensei/config.json`, or fix the test. The same failure is blocked only once, never turn after turn.
 
 **The fast test is too slow.**
-Point `test_fast` at unit tests only, for example one test project or `npm run test:unit`. The full suite belongs in `test`, which only `ship` runs.
+Set `commands.test_files` (for example `npx --no-install vitest run {files}`, or `dotnet test App.sln --filter "{names}"`): the end of a turn then runs only the tests written or changed in this work, and the fast test runs once, at commit. Also point `test_fast` at unit tests only, for example one test project or `npm run test:unit`. The full suite belongs in `test`, which only `ship` runs.
 
 **A scan rule is wrong for this line.**
 Add a reason comment, or `sensei-allow` on the line. If a rule misfires often, open an issue with the line.

@@ -28,6 +28,9 @@ One script, many entry points:
     map                 draft project map (--write: .sensei/project.md if missing; --check: stale?)
     context "<task>"    which files to read for a task: matches, direct deps, tests, pattern refs
     taste               the quality bar: principles, UX patterns, examples (with Extends)
+    patterns [--staged | <files>]  changed files that miss a UX pattern's Check
+    learn-from <author> [--since 6.months]  a developer's most touched files by kind
+    run [test|<key>]    run a configured command; a green test is recorded for the commit gate
     rule "<rule>"       add a team rule to .sensei/team.md (--by <name>, --file <team.md>)
 
 Gates are off unless the repo has .sensei/config.json. Green is silent.
@@ -275,6 +278,42 @@ def timeout_for(cfg, key, default):
     return int((cfg.get("timeouts") or {}).get(key, default))
 
 
+def new_tests(root, st):
+    out = []
+    for rel in st.get("touched") or []:
+        if TEST_PATH.search(rel) and os.path.isfile(os.path.join(root, rel)):
+            out.append(rel)
+    return out
+
+
+def test_files_command(spec, root, files):
+    cmd, sub = command_spec(spec)
+    base = os.path.join(root, sub) if sub else root
+    rels = [os.path.relpath(os.path.join(root, f), base).replace(os.sep, "/") for f in files]
+    names = sorted({os.path.splitext(os.path.basename(f))[0].split(".")[0] for f in files})
+    dirs = sorted({"./" + (os.path.dirname(r) or ".") for r in rels})
+    cmd = cmd.replace("{files}", " ".join(shlex.quote(r) for r in rels)).replace("{names}", "|".join(names))
+    cmd = cmd.replace("{dirs}", " ".join(shlex.quote(d) for d in dirs))
+    return {"run": cmd, "cwd": sub} if sub else cmd
+
+
+def verify_new_tests(root, cfg, st, spec):
+    files = new_tests(root, st)
+    if not files:
+        return "none", ""
+    tree = fingerprint(root)
+    if tree and ((st.get("green") or {}).get("tree") == tree or (st.get("tests_green") or {}).get("tree") == tree):
+        return "green", ""
+    status, out = run(root, test_files_command(spec, root, files), timeout_for(cfg, "test_fast", 600))
+    if status == "green":
+        st["tests_green"] = {"tree": tree, "ts": int(time.time()), "files": files}
+        st.pop("accepted_red", None)
+        st.pop("expected_red", None)
+    elif status == "env":
+        st["unverified"] = {"tree": tree, "ts": int(time.time()), "reason": tail(out, 3)}
+    return status, tail(out)
+
+
 def verify(root, cfg, st):
     """Run the fast test unless the current tree is already green.
     Returns (status, detail); status green|red|env|none."""
@@ -289,7 +328,7 @@ def verify(root, cfg, st):
     now = int(time.time())
     if status == "green":
         what = ["build", "test"] if key != "build" else ["build"]
-        st["green"] = {"tree": tree, "ts": now, "what": what}
+        st["green"] = {"tree": tree, "ts": now, "what": what, "by": [key]}
         remember_files(st, "green_files", staged_diff(root, True), ",".join(what))
         st["touched"] = []
         st.pop("unverified", None)
@@ -410,6 +449,153 @@ def cmd_taste(args):
     if not printed:
         print("no .sensei/taste.md: run /sensei:craft learn <a screen you like> to start one")
     return 0
+
+
+CHECK_RE = re.compile(r"Check:\s*`([^`]+)`\s*~\s*`([^`]+)`")
+
+
+def pattern_name(line):
+    text = line[2:] if line.startswith("- ") else line
+    return re.split(r"\s+(When|How|Check|Example):", text)[0].strip().rstrip(".")
+
+
+def changed_paths(root, staged):
+    if staged:
+        out = git(root, "diff", "--cached", "--name-only", "--diff-filter=AMR")
+    else:
+        out = git(root, "diff", "HEAD", "--name-only", "--diff-filter=AMR") + "\n" + \
+            git(root, "ls-files", "--others", "--exclude-standard")
+    seen = []
+    for p in out.splitlines():
+        p = p.strip()
+        if p and p not in seen:
+            seen.append(p)
+    return seen
+
+
+def pattern_gaps(root, files):
+    gaps, bad = [], []
+    for line in taste_patterns(config_root(root)):
+        m = CHECK_RE.search(line)
+        if not m:
+            continue
+        globs = [g.strip() for g in m.group(1).split(",")]
+        try:
+            rx = re.compile(m.group(2))
+        except re.error as e:
+            bad.append("%s: bad Check regex (%s)" % (pattern_name(line), e))
+            continue
+        for rel in files:
+            if not matches(rel, globs):
+                continue
+            try:
+                with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+                    body = f.read()
+            except OSError:
+                continue
+            if not rx.search(body):
+                gaps.append((rel, pattern_name(line)))
+    return gaps, bad
+
+
+def cmd_patterns(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    paths = [a for a in args if not a.startswith("--")]
+    files = [os.path.relpath(os.path.abspath(p), root).replace(os.sep, "/") for p in paths] \
+        if paths else changed_paths(root, "--staged" in args)
+    gaps, bad = pattern_gaps(root, files)
+    for line in bad:
+        print(line)
+    for rel, name in gaps:
+        print("missing: %s: %s" % (rel, name))
+    if not gaps and not bad:
+        print("ok")
+    return 0
+
+
+def cmd_learn_from(args):
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    since = _opt(args, "--since") or "6.months"
+    words, i = [], 0
+    while i < len(args):
+        if args[i] == "--since":
+            i += 2
+            continue
+        words.append(args[i])
+        i += 1
+    who = " ".join(words).strip()
+    if not who:
+        print("usage: gate.py learn-from <author name or email> [--since 6.months]", file=sys.stderr)
+        return 1
+    log = git(root, "log", "--author=" + who, "--regexp-ignore-case", "--since=" + since,
+              "--no-merges", "--name-only", "--format=@@%h %ad %s", "--date=short")
+    if not log.strip():
+        print("no commits by '%s' since %s. Authors in that period:" % (who, since))
+        print(git(root, "shortlog", "-sne", "--no-merges", "--since=" + since, "HEAD").rstrip())
+        return 0
+    live = set(code_files(root))
+    counts, last, subjects = {}, {}, []
+    sha = ""
+    for line in log.splitlines():
+        if line.startswith("@@"):
+            sha = line[2:]
+            subjects.append(sha)
+            continue
+        p = line.strip()
+        if p in live:
+            counts[p] = counts.get(p, 0) + 1
+            last.setdefault(p, sha.split(" ")[1] if " " in sha else "")
+    by_kind = {}
+    for p, n in counts.items():
+        by_kind.setdefault(kind_of(p) or "other", []).append((n, p))
+    print("%d commits by '%s' since %s, %d files still in the tree." % (len(subjects), who, since, len(counts)))
+    order = ["component", "hook", "endpoint", "service", "dto", "repository", "entity", "migration", "test", "other"]
+    for kind in order + sorted(k for k in by_kind if k not in order):
+        files = sorted(by_kind.get(kind, []), key=lambda x: (-x[0], x[1]))[:6]
+        if not files:
+            continue
+        print("\n## %s" % kind)
+        for n, p in files:
+            print("%3d  %s  (last %s)" % (n, p, last.get(p, "")))
+    print("\n## recent commits")
+    print("\n".join(subjects[:12]))
+    return 0
+
+
+def cmd_run(args):
+    root = repo_root(".")
+    cfg = load_config(root) if root else None
+    key = args[0] if args else "test"
+    spec = ((cfg or {}).get("commands") or {}).get(key)
+    if not spec:
+        print("no commands.%s in .sensei/config.json" % key, file=sys.stderr)
+        return 1
+    st = load_state(root)
+    tree = fingerprint(root)
+    green = st.get("green") or {}
+    if key in ("test", "test_fast") and tree and green.get("tree") == tree and key in (green.get("by") or []):
+        print("%s: green already for this tree" % key)
+        return 0
+    print("$ %s" % command_spec(spec)[0], flush=True)
+    status, out = run(root, spec, timeout_for(cfg, key, 1800))
+    print(tail(out, 40))
+    if status == "green" and key in ("test", "test_fast"):
+        by = ["test", "test_fast"] if key == "test" else ["test_fast"]
+        st["green"] = {"tree": tree, "ts": int(time.time()), "what": ["build", "test"], "by": by}
+        remember_files(st, "green_files", staged_diff(root, True), "build,test")
+        st["touched"] = []
+        st.pop("unverified", None)
+        st.pop("accepted_red", None)
+        st.pop("expected_red", None)
+        save_state(root, st)
+    print("%s: %s" % (key, status))
+    return 0 if status == "green" else (3 if status == "env" else 2)
 
 
 def cmd_rule(args):
@@ -653,7 +839,13 @@ def cmd_stop(inp, agent=False):
     if not inp.get("stop_hook_active"):
         st["blocks"] = 0
 
-    status, detail = verify(root, cfg, st)
+    files_spec = (cfg.get("commands") or {}).get("test_files")
+    if files_spec:
+        status, detail = verify_new_tests(root, cfg, st, files_spec)
+        shown = command_spec(test_files_command(files_spec, root, new_tests(root, st)))[0]
+    else:
+        status, detail = verify(root, cfg, st)
+        shown = command_spec(fast_test(cfg)[1] or "")[0]
     msg = None
     if status == "red":
         sig = red_signature(detail)
@@ -663,16 +855,15 @@ def cmd_stop(inp, agent=False):
             st["unverified"] = {"tree": fingerprint(root), "ts": int(time.time()), "reason": "tests red"}
             st["accepted_red"] = sig
             bump(st, "unverified", root, "tests red")
-            msg = {"systemMessage": "sensei: fast tests are still red; this change is unverified."}
+            msg = {"systemMessage": "sensei: tests are still red; this change is unverified."}
         else:
             st["blocks"] = st.get("blocks", 0) + 1
             bump(st, "agent_block" if agent else "stop_block", root, tail(detail, 3))
-            _, spec = fast_test(cfg)
             msg = {
                 "decision": "block",
                 "reason": "sensei: `%s` is red after your changes. Fix the cause (do not weaken "
                           "or skip tests), or %s why it cannot pass.\n%s"
-                          % (command_spec(spec)[0],
+                          % (shown,
                              "say in your final report" if agent else "tell the user", detail),
             }
     elif status == "env":
@@ -1287,6 +1478,10 @@ def cmd_detect(_args):
                     spec = "%s run %s" % (pm, n) if not (pm == "npm" and n == "test") else "npm test"
                     found["commands"].setdefault(prefix + key, {"run": spec, "cwd": sub} if sub else spec)
                     break
+        runner = "vitest run" if "vitest" in deps else "jest" if "jest" in deps else None
+        if runner:
+            spec = "npx --no-install %s {files}" % runner
+            found["commands"].setdefault(prefix + "test_files", {"run": spec, "cwd": sub} if sub else spec)
         scope = (sub + "/") if sub else ""
         globs = "%s*.ts,%s*.tsx" % (scope, scope)
         check = {"glob": globs, "cwd": sub} if sub else {"glob": globs}
@@ -1301,15 +1496,18 @@ def cmd_detect(_args):
         found["stack"].append(".net")
         found["commands"].setdefault("build", ("dotnet build %s" % target).strip())
         found["commands"].setdefault("test", ("dotnet test %s" % target).strip())
+        found["commands"].setdefault("test_files", ("dotnet test %s --filter \"{names}\"" % target).replace("  ", " "))
         found["notes"].append("no per-file .cs check: dotnet format loads the whole solution (slow); "
                               "the fast test's build catches compile errors")
     if "pyproject.toml" in ls or "setup.py" in ls:
         found["stack"].append("python")
         found["commands"].setdefault("test", "python3 -m pytest -q")
+        found["commands"].setdefault("test_files", "python3 -m pytest -q {files}")
         found["checks"].append({"glob": "*.py", "run": "python3 -m py_compile {file}"})
     if "go.mod" in ls:
         found["stack"].append("go")
         found["commands"].setdefault("test", "go test ./...")
+        found["commands"].setdefault("test_files", "go test {dirs}")
         found["checks"].append({"glob": "*.go", "run": "gofmt -l {file} | (! grep .)"})
     if "Cargo.toml" in ls:
         found["stack"].append("rust")
@@ -2224,6 +2422,9 @@ TOOLS = {
     "context": cmd_context,
     "rule": cmd_rule,
     "taste": cmd_taste,
+    "patterns": cmd_patterns,
+    "learn-from": cmd_learn_from,
+    "run": cmd_run,
 }
 
 

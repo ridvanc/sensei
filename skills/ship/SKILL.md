@@ -35,13 +35,13 @@ From the staged diff (`git diff --cached --numstat`) and `.sensei/config.json`:
 
 ## 3. Review
 
-Follow `references/review.md` against the staged diff, with the verifier's report in hand for large work. Fix approved blockers and shoulds, re-stage, and re-run the relevant tests.
+Follow `references/review.md` against the staged diff, with the verifier's report in hand for large work. Run `GATE patterns --staged`: each `missing:` line is a should finding, unless the pattern's `When` does not fit that file; then say why in one line. Fix approved blockers and shoulds, re-stage, and re-run the relevant tests.
 
 When the review is done and the staged diff is final, record it: `GATE mark-review`. The commit gate needs this mark for diffs over `review_threshold_lines` or touching `shared_paths`. The mark is tied to the exact staged diff; any change after it needs a new review.
 
 ## 4. Full check
 
-Run `commands.test` and any other configured command except `build`, `test_fast` and `dev` (lint, web tests). Red stops here: fix, or tell the user what fails and ask. Do not commit on red.
+Run `GATE run test`, then any other configured command except `build`, `test_fast`, `test_files` and `dev` (lint, web tests). `GATE run test` records a green run for this exact tree, so the commit gate does not run the tests again; it says so and returns at once when the tree is already green. Red stops here: fix, or tell the user what fails and ask. Do not commit on red.
 
 ## 5. Commit
 
