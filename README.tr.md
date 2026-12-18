@@ -11,7 +11,7 @@
 
 _Tanıtım videosu (İngilizce):_
 
-https://github.com/user-attachments/assets/4804e263-c9f0-4ea8-9665-2712efdaa641
+https://github.com/user-attachments/assets/d1ca1557-f58c-4f53-b1c7-296acc533402
 
 sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları unutsan da hook'lar işi kontrol eder. Mid ve senior geliştiriciler için yapıldı, temel konuları anlatmaz.
 

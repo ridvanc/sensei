@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.tr.md">Türkçe</a></p>
 
-https://github.com/user-attachments/assets/4804e263-c9f0-4ea8-9665-2712efdaa641
+https://github.com/user-attachments/assets/d1ca1557-f58c-4f53-b1c7-296acc533402
 
 Install sensei once and use it for every task. Three commands, and hooks that check the work even when you forget the commands. It is built for mid and senior developers and never explains the basics.
 
