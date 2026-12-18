@@ -42,7 +42,7 @@ Trace from the symptom to the cause. Explain it in at most three sentences:
 > **Cause**: the ratio divides by `stats.total`, which is 0 before the first sync.
 > **Why it slipped through**: no test covers an empty partner, and the type allows 0.
 
-Use `git blame` and `git log -S` on the lines involved to find the commit that introduced the bug. Read its `Sensei-Verified` trailer: `build,test[,review]` means a gate passed it (a test gap), `skipped` means a gate was skipped, no trailer means it was ungated. Name the layer that missed it in "Why it slipped through". If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
+Find the commit that introduced the bug: `python3 <plugin root>/hooks/gate.py origin <file>:<line>[-<line>]` lists the commits behind those lines and whether a gate saw each one: `gated: build,test[,review]` means a gate passed it (a test gap), `skipped` means a gate was skipped, `ungated` means no gate ran. If the lines moved since, use `git log -S '<suspect code>'`. Name the layer that missed it in "Why it slipped through". If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
 
 Name it when a fix would only patch the symptom: a null check, a try/catch, a retry, a default value placed where the bad value shows up, not where it is created. Prefer fixing the cause. If a symptom patch is the right call (a hotfix, or the cause sits in code you don't own), say so explicitly and note the follow-up.
 
@@ -68,7 +68,13 @@ If the bug reached end users, check what they saw: a raw error, a blank area, a 
 
 ## 8. Record and guard
 
-Every escaped bug leaves two things behind: a regression test (always, step 5) and an entry in `.sensei/defects.md` (create it if missing, newest first):
+Every escaped bug leaves two things behind: a regression test (always, step 5) and an entry in `.sensei/defects.md`. Write the entry with:
+
+```bash
+python3 <plugin root>/hooks/gate.py defect "<symptom, one line>" --introduced <sha> --test "<test name>" [--missed-by "<layer>"] [--guard "<kind>: <where>"]
+```
+
+It reads the commit's trailer for you and puts the entry first. `Missed by` defaults to what the trailer says (`gate skipped`, `ungated commit`, or `no test for this case`); pass `--missed-by` when it was review, scan or environment. The entry looks like this, if you ever edit it by hand:
 
 ```markdown
 ## YYYY-MM-DD: <symptom, one line>

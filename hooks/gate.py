@@ -16,7 +16,7 @@ One script, many entry points:
 
   Helpers used by the skills:
     detect              guess build/test/lint commands for config.json
-    install-git-hooks   install the git hooks (--append to add to existing ones)
+    install-git-hooks   install the git hooks (--append to add to existing ones, --remove to take them out)
     mark-review         record that the staged diff was reviewed
     expect-red          the reproduction test is red on purpose (fix flow), for this tree only
     fp [reason]         mark the latest gate block as a false positive
@@ -32,6 +32,8 @@ One script, many entry points:
     learn-from <author> [--since 6.months]  a developer's most touched files by kind
     run [test|<key>]    run a configured command; a green test is recorded for the commit gate
     rule "<rule>"       add a team rule to .sensei/team.md (--by <name>, --file <team.md>)
+    origin <file>:<line>[-<line>]  the commits that wrote these lines, and whether a gate saw them
+    defect "<symptom>" (--at <file>:<line> | --introduced <sha>)  record an escaped bug in defects.md
 
 Gates are off unless the repo has .sensei/config.json. Green is silent.
 Python 3.8+, standard library only.
@@ -1258,15 +1260,18 @@ def cmd_stop(inp, agent=False):
 
 GIT_COMMIT = re.compile(r"(^|[;&|({\s\"'`])git(\.exe)?(\s+-[cC]\s+\S+)*\s+commit\b")
 TEST_PATH = re.compile(
-    r"(^|/)(tests?|__tests__|specs?|e2e)/|[._-](test|spec)s?\.[A-Za-z]+$|"
-    r"Tests?\.cs$|_test\.(go|py|rb)$|(^|/)test_[^/]+\.py$|\.Tests?/"
+    r"(^|/)(tests?|__tests__|specs?|e2e|cypress)/|[._-](test|spec)s?\.[A-Za-z]+$|\.cy\.[jt]sx?$|"
+    r"Tests?\.(cs|fs|vb|java|kt|swift|php|scala)$|_test\.(go|py|rb|exs?)$|(^|/)test_[^/]+\.py$|\.Tests?/"
 )
 ASSERT = re.compile(
-    r"\bAssert\.|\bassert\b|\bexpect\(|\.Should\(|\.should\b|\bassert[A-Z]\w*\(|\brequire\.\w+\(|\bt\.(Error|Fatal)"
+    r"\bAssert\.|\bassert\b|\bexpect\(|\.Should\(|\.should\b|\bassert[A-Z]\w*\(|\brequire\.\w+\(|\bt\.(Error|Fatal)|"
+    r"\b(debug_)?assert(_eq|_ne)?!|\bXCTAssert\w*|\bshould[A-Z]\w*\b|\bverify\("
 )
 SKIP_ADDED = re.compile(
-    r"\.(skip|only)\(|\b(xit|xdescribe|xtest|fit|fdescribe)\(|\[Ignore\b|Skip\s*=\s*\"|"
-    r"@Disabled\b|@pytest\.mark\.(skip|xfail)|\bt\.Skip\(|\bpytest\.skip\("
+    r"\.(skip|only|skipIf|runIf|fixme)\(|\b(xit|xdescribe|xtest|xcontext|fit|fdescribe|fcontext)\(|"
+    r"\[(Ignore|Explicit)\b|Skip\s*=\s*\"|@(Disabled|Ignore)\b|#\[ignore\b|"
+    r"@pytest\.mark\.(skip|xfail)|@unittest\.expectedFailure|\bt\.Skip(Now|f)?\(|\bpytest\.skip\(|"
+    r"\bAssert\.Inconclusive\("
 )
 SILENCER = re.compile(
     r"@ts-ignore|@ts-nocheck|@ts-expect-error|\bas any\b|eslint-disable|#pragma warning disable|"
@@ -1274,17 +1279,58 @@ SILENCER = re.compile(
 )
 EMPTY_CATCH = re.compile(r"\bcatch\b[^{]*\{\s*\}|\bexcept\b[^:]*:\s*pass\b")
 CATCH_OPEN = re.compile(r"\bcatch\b[^{]*\{\s*$")
-DEBUG = re.compile(r"\bconsole\.(log|debug)\(|^\s*debugger;?|\bDebug\.WriteLine\(|\bDebugger\.Break\(|\bbinding\.pry\b")
+EXCEPT_OPEN = re.compile(r"^\s*except\b[^:]*:\s*$")
+DEBUG = re.compile(
+    r"\bconsole\.(log|debug)\(|^\s*debugger;?|\bDebug\.WriteLine\(|\bDebugger\.Break\(|\bbinding\.(pry|irb)\b|"
+    r"\bbreakpoint\(\)|\b(i?pdb)\.set_trace\(|^\s*byebug\b|\bvar_dump\("
+)
 SECRETS = [
     re.compile(r"AKIA[0-9A-Z]{16}"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"\b(sk|rk)-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\b(sk|rk)_live_[0-9A-Za-z]{20,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{60,}"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]{20,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{35}"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{36}\b"),
+    re.compile(r"_authToken\s*=\s*[^\s$]{20,}"),
+    re.compile(r"AccountKey=[A-Za-z0-9+/]{80,}"),
+    re.compile(r"(?i)aws_secret_access_key[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+]{40}\b"),
     re.compile(r"(?i)(api[_-]?key|secret|passw(or)?d|token)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9/+_\-]{16,}[\"']"),
 ]
+# .env files hold KEY=value lines without quotes: a value under a secret-looking key is a leak.
+ENV_FILE = re.compile(r"(^|/)\.env(\.[\w.-]+)?$|\.env$")
+ENV_TEMPLATE = re.compile(r"\.(example|sample|template|dist|defaults?|schema)$", re.I)
+ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['\"]?([^'\"#\s]*)")
+ENV_SECRET_KEY = re.compile(r"SECRET|TOKEN|PASSWORD|PASSWD|_PASS$|PRIVATE_KEY|API_?KEY|ACCESS_KEY|CREDENTIAL", re.I)
+ENV_PUBLIC_KEY = re.compile(r"^(VITE_|NEXT_PUBLIC_|REACT_APP_|EXPO_PUBLIC_|NUXT_PUBLIC_|GATSBY_|PUBLIC_)", re.I)
+PLACEHOLDER = re.compile(r"^(\$|<|\{|\*|x{3,}|your|change|example|dummy|placeholder|todo|none|null|true|false)",
+                         re.I)
+CONFLICT = re.compile(r"^(<{7}|>{7})( |$)")
 SNAPSHOT = re.compile(r"\.snap$|__snapshots__/|\.verified\.\w+$")
 COMMENT_LINE = re.compile(r"^\s*(//|#|/\*|\*|--)")
+
+
+def env_secret(path, line):
+    """The key of a secret-looking assignment in a .env file, or None."""
+    if not ENV_FILE.search(path) or ENV_TEMPLATE.search(path):
+        return None
+    m = ENV_LINE.match(line)
+    if not m:
+        return None
+    key, value = m.group(1), m.group(2)
+    if ENV_SECRET_KEY.search(key) and not ENV_PUBLIC_KEY.match(key) and len(value) >= 12 \
+            and not PLACEHOLDER.match(value):
+        return key
+    return None
+
+
+def comment_reason(line):
+    """A comment on the line with at least three words: why an empty catch is fine."""
+    m = re.search(r"(//|#|/\*|--)\s*(.*)$", line)
+    return bool(m) and len(re.findall(r"[A-Za-zÀ-ɏ]{2,}", m.group(2))) >= 3
 
 
 def has_reason(line, m, prev):
@@ -1317,6 +1363,8 @@ def parse_diff(diff):
             cur["path"] = line[6:]
         elif line.startswith("--- a/") and cur["deleted"]:
             cur["path"] = line[6:]
+        elif line.startswith("@@"):
+            cur.setdefault("breaks", set()).add(len(cur["added"]))  # a new hunk starts here
         elif line.startswith("+") and not line.startswith("+++"):
             cur["added"].append(line[1:])
         elif line.startswith("-") and not line.startswith("---"):
@@ -1344,27 +1392,40 @@ def scan(diff, cfg):
             if rem > add:
                 problems.append("test weakened: %s loses %d assertion(s)" % (path, rem - add))
         prev = ""
+        breaks = f.get("breaks") or set()
         for i, line in enumerate(f["added"]):
+            if i in breaks:
+                prev = ""  # the line above is not in the diff
+            if "sensei-allow" in line:
+                prev = line
+                continue
             if is_test:
                 m = SKIP_ADDED.search(line)
-                if m and "sensei-allow" not in line:
+                if m:
                     problems.append("test weakened: %s adds `%s`" % (path, m.group(0).strip()))
             m = SILENCER.search(line)
             if m and not has_reason(line, m, prev):
                 problems.append("silencer without a reason comment: %s: `%s`" % (path, line.strip()[:80]))
-            nxt = f["added"][i + 1] if i + 1 < len(f["added"]) else ""
-            if (EMPTY_CATCH.search(line) or (CATCH_OPEN.search(line) and nxt.strip() == "}")) \
-                    and "sensei-allow" not in line:
+            nxt = f["added"][i + 1] if i + 1 < len(f["added"]) and i + 1 not in breaks else None
+            empty = EMPTY_CATCH.search(line) or nxt is not None and (
+                CATCH_OPEN.search(line) and nxt.strip() == "}"
+                or EXCEPT_OPEN.search(line) and nxt.strip() == "pass")
+            if empty and not comment_reason(line) and not (nxt is not None and comment_reason(nxt)):
                 problems.append("empty catch: %s: `%s`" % (path, line.strip()[:80]))
-            if not is_test and DEBUG.search(line) and "sensei-allow" not in line \
-                    and not matches(path, allow_debug):
+            if not is_test and DEBUG.search(line) and not matches(path, allow_debug):
                 problems.append("debug leftover: %s: `%s`" % (path, line.strip()[:80]))
+            if CONFLICT.search(line):
+                problems.append("merge conflict marker: %s: `%s`" % (path, line.strip()[:40]))
             for rx in SECRETS:
                 s = rx.search(line)
                 if s:
                     v = s.group(0)
                     problems.append("possible secret: %s: %s...%s" % (path, v[:4], v[-2:]))
                     break
+            else:
+                key = env_secret(path, line)
+                if key:
+                    problems.append("possible secret: %s: %s=..." % (path, key))
             prev = line
         if consistency_mode(cfg) == "block":
             for issue in consistency_issues(path, f["added"], cfg):
@@ -1458,7 +1519,24 @@ def mark_reviewed(root, all_tracked=False):
     d = os.path.join(state_dir(root), "reviews")
     os.makedirs(d, exist_ok=True)
     open(os.path.join(d, h), "w").close()
+    prune_reviews(d)
     return h
+
+
+def prune_reviews(d):
+    """One empty file per reviewed diff: drop the ones no commit will ask about again."""
+    cutoff = time.time() - REVIEW_KEEP_DAYS * 86400
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(d, name)
+        try:
+            if os.path.getmtime(path) < cutoff:
+                os.remove(path)
+        except OSError:
+            pass
 
 
 def commit_problems(root, cfg, all_tracked=False):
@@ -2225,10 +2303,115 @@ def cmd_report(args):
         "commit_block_kinds": kinds,
         "unverified_turns": count("unverified"),
         "skips": count("skip"),
+        "flaky_tests": count("flaky"),  # a tree that went red, then green with no change
         "false_positives": [{"detail": e.get("detail"), "kinds": e.get("kinds", [])[1:]} for e in fps],
         "false_positive_rate": round(len(fps) / blocks, 2) if blocks else 0,
         "criteria": criteria,
     }, indent=1, ensure_ascii=False))
+    return 0
+
+
+DEFECTS_FILE = os.path.join(".sensei", "defects.md")
+
+
+def commit_class(root, sha):
+    """(gated | skipped | ungated, trailer value) of a commit: did a gate see it?"""
+    v = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly)", sha).strip()
+    return ("skipped" if v == "skipped" else "gated" if v else "ungated"), v
+
+
+def blame_shas(root, rel, start, end, rev=None):
+    """Commits behind lines start..end: of the working tree file, or of `rev`'s. All zeros = uncommitted."""
+    out = git(root, "blame", "-L", "%d,%d" % (start, end), "--porcelain", *([rev] if rev else []), "--", rel)
+    return list(dict.fromkeys(re.findall(r"^([0-9a-f]{40}) \d+ \d+", out, re.M)))
+
+
+def parse_at(root, target):
+    """`file:line` or `file:start-end` -> (repo-relative path, start, end), or None."""
+    m = re.match(r"^(.+?):(\d+)(?:-(\d+))?$", target or "")
+    if not m:
+        return None
+    rel = os.path.relpath(os.path.realpath(m.group(1)), os.path.realpath(root)).replace(os.sep, "/")
+    start = int(m.group(2))
+    return rel, start, max(start, int(m.group(3) or start))
+
+
+def cmd_origin(args):
+    """Which commits wrote these lines, and did a gate see them? For the fix flow's root cause."""
+    root = repo_root(".")
+    at = parse_at(root, next((a for a in args if not a.startswith("-")), "")) if root else None
+    if not at:
+        print("usage: gate.py origin <file>:<line>[-<line>]", file=sys.stderr)
+        return 64
+    shas = blame_shas(root, *at)
+    if not shas:
+        print("no history for %s:%d-%d (untracked file, or past its end)" % at)
+        return 1
+    for sha in shas:
+        if not sha.strip("0"):
+            print("uncommitted  (the lines are new in the working tree)")
+            continue
+        cls, value = commit_class(root, sha)
+        info = git(root, "log", "-1", "--format=%h %ad %s", "--date=short", sha).strip()
+        print("%s  [%s%s]" % (info, cls, ": " + value if cls == "gated" else ""))
+    return 0
+
+
+def _positional(args, with_value):
+    out, i = [], 0
+    while i < len(args):
+        if args[i] in with_value:
+            i += 2
+            continue
+        if not args[i].startswith("--"):
+            out.append(args[i])
+        i += 1
+    return out
+
+
+def cmd_defect(args):
+    """Record an escaped bug in .sensei/defects.md, newest first, with the introducing commit
+    classified from its trailer, so `metrics` can count escapes past the gates."""
+    root = repo_root(".")
+    opts = ("--at", "--introduced", "--missed-by", "--test", "--guard")
+    symptom = re.sub(r"\s+", " ", " ".join(_positional(args, opts))).strip()
+    if not root or not symptom or not (_opt(args, "--at") or _opt(args, "--introduced")):
+        print('usage: gate.py defect "<symptom>" (--at <file>:<line> | --introduced <sha>) '
+              '[--missed-by "<layer>"] [--test "<name>"] [--guard "<kind>: <where>"]', file=sys.stderr)
+        return 64
+    sha = _opt(args, "--introduced")
+    if not sha:
+        # The fix is not committed yet: the bug lives in HEAD's version of the lines.
+        at = parse_at(root, _opt(args, "--at"))
+        shas = [s for s in (blame_shas(root, *at, rev="HEAD") if at else []) if s.strip("0")]
+        sha = shas[0] if shas else ""
+    full = git(root, "rev-parse", "--verify", "--quiet", (sha or "") + "^{commit}").strip() if sha else ""
+    if not full:
+        print("no commit found for %s" % (sha or _opt(args, "--at")), file=sys.stderr)
+        return 1
+    cls, value = commit_class(root, full)
+    missed = _opt(args, "--missed-by") or {"skipped": "gate skipped", "ungated": "ungated commit"}.get(
+        cls, "no test for this case")
+    entry = [
+        "## %s: %s" % (datetime.date.today().isoformat(), symptom),
+        "- Introduced: %s (%s)" % (full[:7], cls + (": " + value if cls == "gated" else "")),
+        "- Missed by: %s" % missed,
+        "- Regression test: %s" % (_opt(args, "--test") or "none yet"),
+        "- Guard: %s" % (_opt(args, "--guard") or "none"),
+    ]
+    path = os.path.join(config_root(root), DEFECTS_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            body = f.read()
+    except OSError:
+        body = "# Defects\n\nEscaped bugs, newest first: where they came from and the guard added.\n"
+    first = re.search(r"^## ", body, re.M)
+    head, rest = (body[:first.start()], body[first.start():]) if first else (body, "")
+    head = head.rstrip("\n") + "\n\n"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(head + "\n".join(entry) + "\n" + ("\n" + rest if rest else ""))
+    print("\n".join(entry))
     return 0
 
 
@@ -2345,7 +2528,7 @@ def cmd_metrics(args):
     escaped = {"gated": 0, "skipped": 0, "ungated": 0}
     guarded = 0
     try:
-        with open(os.path.join(root, ".sensei", "defects.md"), encoding="utf-8") as f:
+        with open(os.path.join(config_root(root), DEFECTS_FILE), encoding="utf-8") as f:
             text = f.read()
         for block in re.split(r"^## ", text, flags=re.M)[1:]:
             date = block[:10]
@@ -2919,6 +3102,8 @@ TOOLS = {
     "patterns": cmd_patterns,
     "learn-from": cmd_learn_from,
     "run": cmd_run,
+    "origin": cmd_origin,
+    "defect": cmd_defect,
 }
 
 
