@@ -294,6 +294,19 @@ Durum (16 Aralık 2026): `gate.py map` (taslak, `--write`, `--check`), `gate.py 
 - **Ölçüm:** retro `context` (seçim, seçim dışı okuma, tekrar okuma), journal'a 8. sütun `ctx|noctx`, `metrics` boyut sınıfına göre `tokens_by_context`. Replay (RateFlow, son 40 commit, yalnızca commit başlığı): recall %18 → hot-file bonusuyla %30, en az bir isabet %53, seçim kod byte'larının %2,4'ü; sözlük eklenince %31. Commit başlığı zayıf bir görev tanımı; gerçek fark dogfood'daki `ctx`/`noctx` token karşılaştırmasından gelecek.
 - Bitti kriteri: dogfood'da aynı boyut sınıfında `ctx` işlerinin token ortalaması `noctx`'ten düşük ve seçim dışı okuma oranı %50'nin altında.
 
+### v0.11: üretim sağlamlığı (kod tamam)
+
+Durum (19 Aralık 2026): `prod-hardening` dalında, push edilmedi. 140 test yeşil (Python 3.11 ve 3.9; söz dizimi 3.8 uyumlu). Sabit yük değişmedi (~400 token).
+
+- **Paralel güvenlik:** state okuma-değiştirme-yazma bir kilit altında (`gate.lock`, en fazla 15 sn bekler, sonra kilitsiz devam eder); geçici dosya PID başına. 8 paralel düzenleme hook'u: önce 1/8 kayıt ve 5 çökme, şimdi 8/8.
+- **Görünür config hatası:** bozuk JSON, yanlış tip, bilinmeyen anahtar, hook sınırını aşan timeout oturum başında, düzenleme sonrasında, commit'te ve `status`'ta söylenir. Kapılar yalnızca dosya parse edilemezken kapalı.
+- **Açık düşen git hook'ları:** Python ya da eklenti yoksa commit geçer, "commit not checked" yazar; eski hook blokları oturum başında yenilenir; `install-git-hooks --remove`.
+- **Test artığı:** testin bıraktığı log ve raporlar yeşili düşürmez (`test_leftovers`); kodu değiştiren test `changed_during_test` olur.
+- **Tarama:** conflict işaretleri, yeni secret biçimleri, `.env` secret'ları, Go/Rust/XCTest/Cypress/JUnit/.NET test dosyaları ve skip'leri, iki satırlık Python `except: pass`.
+- **Ölçüm:** flaky sayımı (`report`, `status`), retro'da kapı süresi, yavaş hızlı test ipucu, `origin` ve `defect` yardımcıları (fix akışı kullanıyor).
+- **Look script'i:** spec önce doğrulanır, eksik araç adıyla söylenir, sunucu süreç ağacıyla kapanır (Ctrl-C dahil), çıkış kodları sabit.
+- Açık: Windows'ta testler koşmuyor (test komutları `sh` varsayıyor); CI'da Windows yok.
+
 ### Sonra
 
 - Stack paketleri (.NET, React): kapı komutları, review kontrolleri, hook tarifleri.

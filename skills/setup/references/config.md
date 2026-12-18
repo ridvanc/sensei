@@ -2,6 +2,8 @@
 
 The gates read this file. No file, no gates: every hook exits at once.
 
+The file is checked on every read. Invalid JSON turns the gates off until it parses, and says so at session start, after each edit of the file, and on every commit (with line and column). A value of the wrong type, an unknown key (with "did you mean"), or a timeout longer than its hook allows is dropped and named; the rest of the file still applies. `gate.py status` lists the problems under `config_problems`.
+
 ```json
 {
   "commands": {
@@ -37,7 +39,8 @@ The gates read this file. No file, no gates: every hook exits at once.
 | `review_threshold_lines` | Commit gate | Above this many changed lines (lock files and snapshots excluded), a review mark is needed. Default 150. |
 | `ignore` | Edit and Stop gates | Edits to these do not trigger tests. Default: docs, images, `.sensei/`. |
 | `allow_debug` | Commit gate | Paths where `console.log` and similar are fine (CLIs, scripts). |
-| `gates` | all | `false` turns one gate off. |
+| `gates` | all | `false` turns one gate off: `edit`, `stop`, `agent`, `commit`. |
+| `timeouts` | all | Seconds per command key, or `check` for the edit checks. A hook has its own limit (fast tests 900 s, checks 90 s); a longer timeout is cut to it and named. |
 | `retro` | `/sensei:ship` | `"off"` skips the retro. |
 | `publish` | `/sensei:ship` | Optional. The user's own skill or command that commits and pushes (`"/publish-branch"`). Ship reviews and checks, then hands over. |
 
@@ -52,10 +55,11 @@ A good fast test:
 
 What the gates do:
 
-- **Edit**: runs matching `checks` on the edited file. Silent when green.
-- **Stop**: if code changed since the last green run, runs `test_fast`, or with `test_files` only the new and changed test files. Red: blocks the turn with the last 20 lines, at most twice per turn, then marks the change unverified. The same failure in the next turn is not blocked again.
+- **Edit**: runs matching `checks` on the edited file (notebooks included). Silent when green. A check that cannot run (missing tool, bad `cwd`) is named once per session, then the edits it covers are not checked.
+- **Stop**: if code changed since the last green run, runs `test_fast`, or with `test_files` only the new and changed test files. Red: blocks the turn with the last 20 lines, at most twice per turn, then marks the change unverified. The same failure in the next turn is not blocked again. Untracked non-code files the test writes (logs, reports) keep the green and show up as `test_leftovers` in the status: add them to `.gitignore`. A test that changes code or tracked files is shown as `changed_during_test`, and the next turn verifies again.
 - **Commit** (PreToolUse on `git commit`, and the git `pre-commit` hook): scans the staged diff for weakened tests, silencers without a reason comment, empty catches, debug leftovers and secrets; makes sure `test_fast` is green for the current tree; needs a review mark (`gate.py mark-review`) for large or shared changes.
 - **Log**: every block, skip and unverified turn goes to `.sensei/state/events.jsonl` in the main worktree, shared by all worktrees. `gate.py fp "<reason>"` marks the latest block as a false positive; `gate.py report [--days N]` summarizes the period.
 - **Trailer**: `prepare-commit-msg` adds `Sensei-Verified: build,test[,review]`, or `skipped` when `SENSEI_SKIP=1`.
+- **Git hooks fail open**: without Python 3.8+ or the plugin, they print "commit not checked" and let the commit through. Outdated hooks are refreshed at session start; `gate.py install-git-hooks --remove` takes the sensei blocks out and keeps the rest.
 
 A silencer passes with a reason on the same line (`// eslint-disable-next-line no-console -- CLI prints to stdout`) or on a comment line right above it. `sensei-allow` on a line passes any scan rule for that line.

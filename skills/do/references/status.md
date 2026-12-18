@@ -4,7 +4,7 @@
 
 ## 1. Gather (scripts, no exploration)
 
-- `python3 <GATE> status`: setup, task card, unverified files, last green run, git hooks, 30-day commit counts.
+- `python3 <GATE> status`: setup, task card, unverified files, last green run, git hooks, 30-day commit counts; when there are any, `config_problems`, `git_hooks_outdated`, `fast_test_seconds`, `flaky_30d`, `test_leftovers` and `changed_during_test`.
 - `python3 <GATE> report`: the last 7 days of gate blocks, skips and false positives.
 - `python3 <GATE> metrics`: the last 30 days of work, verified rate, escaped bugs and tokens per piece of work.
 - Does `~/.claude/sensei/profile.md` exist? Read only its `coach_mode`.
@@ -15,7 +15,9 @@
 
 ```
 sensei · <repo> · <branch>
-Gates      on | off (no /sensei:setup yet) · git hooks ok | missing
+Gates      on | off (no /sensei:setup yet) | off (config.json does not parse) · git hooks ok | missing | outdated
+Config     <first config problem>, only when there is one
+Fast test  ~<fast_test_seconds>s · <flaky_30d> flaky runs · leftovers <test_leftovers>, only the parts that have data
 Now        <task card intent, or "no task card">
 Unverified <files changed since the last green run, or "none">
 30 days    <gated> gated · <skipped> skipped · <ungated> ungated commits
@@ -37,9 +39,11 @@ Then the three commands, one line each, in the user's language:
 Exactly one, the first that applies, with the reason in one line:
 
 1. Not set up in this repo: `/sensei:setup`.
-2. No profile: `/sensei:setup` (it starts with the profile).
+2. `config_problems`: fix `.sensei/config.json` first; a value that does not fit is ignored, a file that does not parse turns every gate off.
+2b. No profile: `/sensei:setup` (it starts with the profile).
 3. Unverified files or uncommitted work: `/sensei:ship`.
 4. Ungated or skipped commits are over a third of the last 30 days: say so; suggest installing the git hooks (`python3 <GATE> install-git-hooks`) or asking why skips happen.
+4b. `flaky_30d` is 2 or more: the fast test is flaky; suggest `/sensei:do fix the flaky test` before more work, since a flaky gate teaches everyone to skip it. `test_leftovers`: suggest adding them to `.gitignore`.
 5. No audit, or an audit older than 30 days: `/sensei:do audit this repo`.
 5b. `project_map` is `missing`: `/sensei:setup map` (~1 min); `stale`: fix the lines `GATE map --check` lists.
 6. Otherwise: "Describe your next task: `/sensei:do <what you want>`."

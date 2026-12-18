@@ -20,6 +20,18 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.11.0**: gates that hold up under real use, and escaped bugs traced to their commit.
+- Parallel-safe: hooks that fire together (parallel edits, subagents, two sessions in one repo) no longer overwrite each other's state.
+- A broken `.sensei/config.json` is never silent. Session start, the edit check, the commit gate and the status name the problem: invalid JSON (with line and column), a wrong type, an unknown key ("did you mean …"), a timeout longer than its hook allows. Bad values are dropped and the rest still applies. `"gates": {"edit": false}` turns off the edit check alone.
+- Git hooks fail open: when Python or the plugin is gone, a commit goes through with "commit not checked" instead of being blocked. Outdated hooks are refreshed at session start; `gate.py install-git-hooks --remove` takes them out.
+- A fast test that leaves logs or reports behind keeps its green, and the status lists the files to `.gitignore`. A test that rewrites code is named, and the next turn checks again.
+- The commit gate also sees `bash -c "git commit …"`, `sudo`, `env` and `time` prefixes, and subshells.
+- Wider commit scan: conflict markers; Stripe, GitHub, Slack, Google, npm, Azure and AWS secrets, and secret values in committed `.env` files; Go, Rust, XCTest, Cypress, JUnit and .NET test files with their skip markers; more debugger leftovers; Python `except:` with only `pass`. `sensei-allow` now exempts its line from every rule.
+- Measured: flaky runs (red, then green on the same tree with no change) in `report` and the status; gate time per piece of work in the retro; a hint when the fast test is slow and `test_files` is not set.
+- Fix flow: `gate.py origin <file>:<line>` names the commits behind the lines and whether a gate saw them; `gate.py defect` writes the `.sensei/defects.md` entry.
+- Look script: every spec problem listed at once, the missing tool named, a dev server that fails shows its last lines, and the server never keeps running after the script (Ctrl-C included).
+- Housekeeping: the event log rotates at 1 MB, review marks older than 30 days are pruned, the edit check stays within its hook's time limit.
+
 **0.10.2**: `gate.py` prints UTF-8 on every console. On Windows, `learn-from` no longer crashes on a commit message with non-ASCII letters.
 
 **0.10.1**: a build that fails because a running app locks its output (`MSB3027`, "being used by another process", `EBUSY`) is reported as "could not verify", not as red. `detect` suggests `--artifacts-path` for .NET so builds stay off the running app's `bin/`.
@@ -213,12 +225,13 @@ You don't have to type `/sensei:do`. Ask in plain words ("build the billing scre
 | Consistency | after editing a UI file | Points out raw hex colors, inline styles and arbitrary values (`w-[37px]`) outside token files. A hint by default; `"consistency": "block"` makes it a commit rule. |
 
 The commit scan blocks:
-- **weakened tests**: a test file losing assertions, a new `.skip(` / `.only(` / `[Ignore]` / `Skip =`, a deleted test file, more than three snapshot files updated at once;
+- **weakened tests**: a test file losing assertions, a new `.skip(` / `.only(` / `[Ignore]` / `Skip =` / `@Disabled` / `t.Skip(` / `#[ignore]` / `@pytest.mark.skip`, a deleted test file, more than three snapshot files updated at once;
 - **silencers without a reason**: `@ts-ignore`, `as any`, `eslint-disable`, `#pragma warning disable`, `null!`, `# type: ignore`, and empty `catch` blocks. A reason on the same line (`// eslint-disable-next-line no-console -- CLI output`) or a comment line just above lets it pass;
-- **debug leftovers**: `console.log`, `debugger`, `Debug.WriteLine` (allowed in paths listed in `allow_debug`);
-- **secrets**: cloud keys, private keys, tokens. They are never printed in full.
+- **debug leftovers**: `console.log`, `debugger`, `Debug.WriteLine`, `breakpoint()`, `pdb.set_trace(`, `binding.pry` (allowed in paths listed in `allow_debug`);
+- **secrets**: cloud keys, private keys, tokens, and secret values in a committed `.env` file (`.env.example` and public prefixes such as `VITE_` pass). They are never printed in full;
+- **conflict markers** left from a merge.
 
-`sensei-allow` on a line passes that line. To skip a gate on purpose, say so; Claude prefixes the command with `SENSEI_SKIP=1` and the commit is marked `skipped`. Skips are counted, not hidden.
+`sensei-allow` on a line passes that line for every rule. To skip a gate on purpose, say so; Claude prefixes the command with `SENSEI_SKIP=1` and the commit is marked `skipped`. Skips are counted, not hidden.
 
 All settings live in `.sensei/config.json`; see [`skills/setup/references/config.md`](skills/setup/references/config.md).
 
@@ -332,7 +345,13 @@ Uninstall:
 /plugin marketplace remove sensei-marketplace
 ```
 
-Remove your personal data, and the git hooks in each repo where you ran setup (they are marked `# sensei-gate`):
+Before you uninstall, take the git hooks out of each repo where you ran setup (they only remove the `# sensei-gate` blocks, your own hooks stay):
+
+```bash
+python3 "$(ls -d ~/.claude/plugins/cache/sensei-marketplace/sensei/*/hooks/gate.py | sort -V | tail -1)" install-git-hooks --remove
+```
+
+With a local clone: `python3 <clone>/hooks/gate.py install-git-hooks --remove`. Hooks left behind don't block commits: without the plugin they print "commit not checked" and let the commit through. Then remove your personal data:
 
 ```bash
 rm -rf ~/.claude/sensei
@@ -345,6 +364,15 @@ Restart Claude Code. Open `/plugin` and check that `sensei` is installed and ena
 
 **Nothing is checked.**
 Gates need `.sensei/config.json` in the repo. Run `/sensei:do` with no words to see the status.
+
+**sensei says `.sensei/config.json` is not valid JSON.**
+The gates stay off until the file parses; the message names the line and column. Other problems (a wrong type, an unknown key) only drop that value and are listed at session start and in the status.
+
+**A commit printed "commit not checked".**
+The git hook found no Python 3.8+ or no sensei (moved or uninstalled), and let the commit through without a trailer. Reinstall sensei, or remove the hooks as in [Update and uninstall](#9-update-and-uninstall).
+
+**The status lists `test_leftovers`.**
+The fast test writes files that git does not ignore (logs, reports, coverage). The green still counts; add them to `.gitignore`. `changed_during_test` means the test changed code or tracked files, so the next turn verifies again.
 
 **The verify gate blocks on a test that was already red.**
 The fast test must be green on a clean checkout; setup checks this. Narrow `commands.test_fast` in `.sensei/config.json`, or fix the test. The same failure is blocked only once, never turn after turn.

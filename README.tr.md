@@ -22,6 +22,18 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.11.0**: gerçek kullanımda dayanan kapılar ve kaçan bug'ın geldiği commit'e kadar izlenmesi.
+- Paralel güvenli: aynı anda tetiklenen hook'lar (paralel düzenlemeler, subagent'lar, aynı repoda iki oturum) artık birbirinin state'ini ezmez.
+- Bozuk bir `.sensei/config.json` asla sessiz kalmaz. Oturum başı, düzenleme kontrolü, commit kapısı ve durum çıktısı sorunu söyler: geçersiz JSON (satır ve sütunla), yanlış tip, bilinmeyen anahtar ("şunu mu demek istedin …"), hook'unun izin verdiğinden uzun bir timeout. Hatalı değerler düşer, gerisi geçerli kalır. `"gates": {"edit": false}` yalnızca düzenleme kontrolünü kapatır.
+- Git hook'ları açık kalarak düşer: Python ya da eklenti yoksa commit bloklanmaz, "commit not checked" yazıp geçer. Eskimiş hook'lar oturum başında yenilenir; `gate.py install-git-hooks --remove` onları kaldırır.
+- Log ya da rapor bırakan hızlı test yeşilini korur; durum çıktısı `.gitignore`'a eklenecek dosyaları listeler. Kodu yeniden yazan bir test adıyla gösterilir ve sonraki tur yeniden kontrol eder.
+- Commit kapısı artık `bash -c "git commit …"`, `sudo`, `env` ve `time` önekleri ile subshell'leri de görür.
+- Daha geniş commit taraması: conflict işaretleri; Stripe, GitHub, Slack, Google, npm, Azure ve AWS secret'ları, commit'lenen `.env` dosyalarındaki secret değerler; Go, Rust, XCTest, Cypress, JUnit ve .NET test dosyaları ile skip işaretleri; daha fazla debugger artığı; yalnızca `pass` içeren Python `except:`. `sensei-allow` artık bulunduğu satırı her kuraldan muaf tutar.
+- Ölçülen: flaky çalıştırmalar (değişiklik olmadan aynı ağaçta önce kırmızı, sonra yeşil) `report` ve durum çıktısında; iş başına kapı süresi retro'da; hızlı test yavaşsa ve `test_files` yoksa bir ipucu.
+- Fix akışı: `gate.py origin <dosya>:<satır>` o satırları yazan commit'leri ve bir kapının onları görüp görmediğini söyler; `gate.py defect` `.sensei/defects.md` kaydını yazar.
+- Look script'i: spec'teki her sorunu tek seferde listeler, eksik aracı söyler, düşen dev sunucusunun son satırlarını gösterir ve script bittikten sonra sunucuyu asla açık bırakmaz (Ctrl-C dahil).
+- Bakım: olay günlüğü 1 MB'ta döner, 30 günden eski review işaretleri silinir, düzenleme kontrolü hook'unun süre sınırı içinde kalır.
+
 **0.10.2**: `gate.py` her konsolda UTF-8 yazar. Windows'ta `learn-from` artık ASCII dışı harf içeren commit mesajında çökmez.
 
 **0.10.1**: çalışan bir uygulamanın kilitlediği çıktı yüzünden düşen build (`MSB3027`, "being used by another process", `EBUSY`) kırmızı değil "doğrulanamadı" olarak raporlanır. `detect` .NET için `--artifacts-path` önerir, böylece build'ler çalışan uygulamanın `bin/` klasörüne dokunmaz.
@@ -214,12 +226,13 @@ Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanma
 | Tutarlılık | bir UI dosyası düzenlendikten sonra | Token dosyaları dışındaki ham hex renkleri, inline style'ları ve keyfi değerleri (`w-[37px]`) gösterir. Varsayılan olarak ipucudur; `"consistency": "block"` commit kuralına çevirir. |
 
 Commit taraması şunları bloklar:
-- **zayıflatılmış testler**: assertion kaybeden test dosyası, yeni `.skip(` / `.only(` / `[Ignore]` / `Skip =`, silinen test dosyası, aynı anda üçten fazla snapshot güncellemesi;
+- **zayıflatılmış testler**: assertion kaybeden test dosyası, yeni `.skip(` / `.only(` / `[Ignore]` / `Skip =` / `@Disabled` / `t.Skip(` / `#[ignore]` / `@pytest.mark.skip`, silinen test dosyası, aynı anda üçten fazla snapshot güncellemesi;
 - **gerekçesiz susturucular**: `@ts-ignore`, `as any`, `eslint-disable`, `#pragma warning disable`, `null!`, `# type: ignore` ve boş `catch` blokları. Aynı satırdaki bir gerekçe (`// eslint-disable-next-line no-console -- CLI çıktısı`) ya da hemen üstteki yorum satırı geçmesine izin verir;
-- **debug artıkları**: `console.log`, `debugger`, `Debug.WriteLine` (`allow_debug` yollarında serbest);
-- **secret'lar**: bulut anahtarları, private key'ler, token'lar. Hiçbir zaman tam yazdırılmaz.
+- **debug artıkları**: `console.log`, `debugger`, `Debug.WriteLine`, `breakpoint()`, `pdb.set_trace(`, `binding.pry` (`allow_debug` yollarında serbest);
+- **secret'lar**: bulut anahtarları, private key'ler, token'lar ve commit'lenen bir `.env` dosyasındaki secret değerler (`.env.example` ve `VITE_` gibi public önekler geçer). Hiçbir zaman tam yazdırılmaz;
+- merge'den kalan **conflict işaretleri**.
 
-Bir satırdaki `sensei-allow` o satırı geçirir. Bir kapıyı bilerek atlamak istersen söyle; Claude komutun başına `SENSEI_SKIP=1` koyar ve commit `skipped` olarak işaretlenir. Atlamalar gizlenmez, sayılır.
+Bir satırdaki `sensei-allow` o satırı her kural için geçirir. Bir kapıyı bilerek atlamak istersen söyle; Claude komutun başına `SENSEI_SKIP=1` koyar ve commit `skipped` olarak işaretlenir. Atlamalar gizlenmez, sayılır.
 
 Tüm ayarlar `.sensei/config.json` içindedir; bkz. [`skills/setup/references/config.md`](skills/setup/references/config.md).
 
@@ -333,7 +346,13 @@ Kaldırma:
 /plugin marketplace remove sensei-marketplace
 ```
 
-Kişisel verini ve setup çalıştırdığın her repodaki git hook'larını (`# sensei-gate` ile işaretli) da sil:
+Kaldırmadan önce setup çalıştırdığın her repodan git hook'larını çıkar (yalnızca `# sensei-gate` blokları silinir, kendi hook'ların kalır):
+
+```bash
+python3 "$(ls -d ~/.claude/plugins/cache/sensei-marketplace/sensei/*/hooks/gate.py | sort -V | tail -1)" install-git-hooks --remove
+```
+
+Yerel klonla: `python3 <klon>/hooks/gate.py install-git-hooks --remove`. Geride kalan hook'lar commit'i bloklamaz: eklenti yoksa "commit not checked" yazıp commit'i geçirir. Sonra kişisel verini sil:
 
 ```bash
 rm -rf ~/.claude/sensei
@@ -346,6 +365,15 @@ Claude Code'u yeniden başlat. `/plugin`'i aç ve `sensei`'nin kurulu ve etkin o
 
 **Hiçbir şey kontrol edilmiyor.**
 Kapılar repoda `.sensei/config.json` ister. Durumu görmek için argümansız `/sensei:do` çalıştır.
+
+**sensei `.sensei/config.json` geçerli JSON değil diyor.**
+Dosya parse edilene kadar kapılar kapalı kalır; mesaj satırı ve sütunu söyler. Diğer sorunlar (yanlış tip, bilinmeyen anahtar) yalnızca o değeri düşürür; oturum başında ve durum çıktısında listelenir.
+
+**Commit "commit not checked" yazdı.**
+Git hook'u Python 3.8+ ya da sensei bulamadı (taşınmış ya da kaldırılmış) ve commit'i trailer'sız geçirdi. sensei'yi yeniden kur ya da hook'ları [Güncelleme ve kaldırma](#9-güncelleme-ve-kaldırma) bölümündeki gibi kaldır.
+
+**Durum çıktısında `test_leftovers` var.**
+Hızlı test git'in ignore etmediği dosyalar yazıyor (log, rapor, coverage). Yeşil yine sayılır; bunları `.gitignore`'a ekle. `changed_during_test`, testin kodu ya da takip edilen dosyaları değiştirdiği anlamına gelir; sonraki tur yeniden doğrular.
 
 **Doğrulama kapısı zaten kırmızı olan bir testte blokluyor.**
 Hızlı test temiz bir checkout'ta yeşil olmalı; setup bunu kontrol eder. `.sensei/config.json` içindeki `commands.test_fast` komutunu daralt ya da testi düzelt. Aynı hata yalnızca bir kez bloklanır, her turda tekrar etmez.
