@@ -37,7 +37,9 @@ Gates are off unless the repo has .sensei/config.json. Green is silent.
 Python 3.8+, standard library only.
 """
 
+import contextlib
 import datetime
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -56,6 +58,12 @@ MAX_LINES = 20
 MAX_BLOCKS = 2
 CONTEXT_CHARS = 1600
 TAG = "# sensei-gate"
+LOCK_WAIT = 15          # seconds a hook waits for the state lock before going on without it
+EDIT_BUDGET = 80        # seconds all checks of one edit may take: the PostToolUse hook stops at 90
+HOOK_LIMITS = {"test_fast": 900, "test_files": 900, "check": 90}  # seconds, from hooks.json
+EVENTS_MAX_BYTES = 1000000
+REVIEW_KEEP_DAYS = 30
+SLOW_TEST = 150         # seconds: a fast test slower than this gets a test_files hint
 
 DEFAULT_IGNORE = [
     "*.md", "*.mdx", "*.txt", "*.rst", "docs/**", "LICENSE*", ".sensei/**",
@@ -76,6 +84,8 @@ ENV_BROKEN = re.compile(
 # ---------------------------------------------------------------- basics
 
 def git(root, *args, env=None, check=False):
+    # Optional locks off: a gate must never take index.lock away from the user's own git.
+    env = {**(env or os.environ), "GIT_OPTIONAL_LOCKS": "0"}
     p = subprocess.run(
         ["git", *args], cwd=root, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -106,16 +116,147 @@ def in_linked_worktree(root):
     return bool(main) and os.path.normcase(os.path.realpath(main)) != os.path.normcase(os.path.realpath(root))
 
 
-def load_config(root):
-    path = os.path.join(config_root(root), ".sensei", "config.json")
+CONFIG_KEYS = ("commands", "checks", "shared_paths", "review_threshold_lines", "ignore", "allow_debug",
+               "token_paths", "timeouts", "gates", "retro", "publish", "consistency", "$schema")
+GATE_NAMES = ("edit", "stop", "agent", "commit")
+CHOICES = {"retro": ("on", "off"), "consistency": ("off", "warn", "block")}
+
+
+def config_path(root):
+    return os.path.join(config_root(root), ".sensei", "config.json")
+
+
+def read_config(root):
+    """(config, problems). config is None when there is no usable file, and the gates are off.
+    Problems say what was wrong; the parts that were right keep working."""
+    path = config_path(root)
     if not os.path.isfile(path):
+        return None, []
+    try:
+        with open(path, encoding="utf-8-sig") as f:  # -sig: a BOM from a Windows editor is fine
+            raw = json.load(f)
+    except ValueError as e:
+        return None, ["not valid JSON (%s): gates are OFF until it parses" % e]
+    except OSError as e:
+        return None, ["unreadable (%s): gates are OFF" % e]
+    if not isinstance(raw, dict):
+        return None, ["not a JSON object: gates are OFF"]
+    return clean_config(raw)
+
+
+def _number(v):
+    if isinstance(v, bool):
         return None
     try:
-        with open(path, encoding="utf-8") as f:
-            cfg = json.load(f)
-    except (OSError, ValueError):
+        n = float(v)
+    except (TypeError, ValueError):
         return None
-    return cfg if isinstance(cfg, dict) else None
+    return n if n >= 0 else None
+
+
+def clean_config(raw):
+    """Drop what a gate cannot use, and say so, instead of crashing or silently ignoring it."""
+    cfg, problems = {}, []
+    for key, value in raw.items():
+        if key in CONFIG_KEYS:
+            cfg[key] = value
+            continue
+        near = difflib.get_close_matches(key, CONFIG_KEYS, n=1)
+        problems.append("unknown key `%s`%s: ignored" % (key, " (did you mean `%s`?)" % near[0] if near else ""))
+
+    if "commands" in cfg:
+        cmds, good = cfg["commands"], {}
+        if not isinstance(cmds, dict):
+            problems.append("`commands` must be an object: ignored")
+            cmds = {}
+        for name, spec in cmds.items():
+            run_, cwd = (spec.get("run"), spec.get("cwd", "")) if isinstance(spec, dict) else (spec, "")
+            if isinstance(run_, str) and run_.strip() and isinstance(cwd, str):
+                good[name] = spec
+            else:
+                problems.append("`commands.%s` must be a command string or {\"run\": ..., \"cwd\": ...}: ignored"
+                                % name)
+        cfg["commands"] = good
+
+    if "checks" in cfg:
+        checks, good = cfg["checks"], []
+        if not isinstance(checks, list):
+            problems.append("`checks` must be a list: ignored")
+            checks = []
+        for i, chk in enumerate(checks):
+            glob = chk.get("glob") if isinstance(chk, dict) else None
+            ok = (isinstance(chk, dict) and isinstance(chk.get("run"), str) and chk["run"].strip()
+                  and isinstance(chk.get("cwd", ""), str)
+                  and (isinstance(glob, str) and glob.strip()
+                       or isinstance(glob, list) and glob and all(isinstance(g, str) for g in glob)))
+            if ok:
+                good.append(chk)
+            else:
+                problems.append("`checks[%d]` needs a \"glob\" and a \"run\" string: ignored" % i)
+        cfg["checks"] = good
+
+    for key in ("shared_paths", "ignore", "allow_debug", "token_paths"):
+        if key not in cfg:
+            continue
+        v = cfg[key]
+        if isinstance(v, str):
+            cfg[key] = [v]
+        elif not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            problems.append("`%s` must be a list of globs: ignored" % key)
+            del cfg[key]
+
+    if "review_threshold_lines" in cfg:
+        n = _number(cfg["review_threshold_lines"])
+        if n is None:
+            problems.append("`review_threshold_lines` must be a whole number: using 150")
+            del cfg["review_threshold_lines"]
+        else:
+            cfg["review_threshold_lines"] = int(n)
+
+    if "timeouts" in cfg:
+        touts, good = cfg["timeouts"], {}
+        if not isinstance(touts, dict):
+            problems.append("`timeouts` must be an object of seconds: ignored")
+            touts = {}
+        for name, v in touts.items():
+            n = _number(v)
+            if not n:
+                problems.append("`timeouts.%s` must be a number of seconds: ignored" % name)
+                continue
+            good[name] = int(n)
+            limit = HOOK_LIMITS.get(name)
+            if limit and n > limit - 60:
+                problems.append("`timeouts.%s` is %ds but its hook stops at %ds: keep it under %ds%s"
+                                % (name, n, limit, limit - 60,
+                                   ", or set `commands.test_files`" if name == "test_fast" else ""))
+        cfg["timeouts"] = good
+
+    if "gates" in cfg:
+        gates, good = cfg["gates"], {}
+        if not isinstance(gates, dict):
+            problems.append("`gates` must be an object like {\"stop\": true}: ignored")
+            gates = {}
+        for name, v in gates.items():
+            if name not in GATE_NAMES:
+                problems.append("unknown gate `gates.%s` (gates: %s): ignored" % (name, ", ".join(GATE_NAMES)))
+            elif not isinstance(v, bool):
+                problems.append("`gates.%s` must be true or false: ignored" % name)
+            else:
+                good[name] = v
+        cfg["gates"] = good
+
+    for key, allowed in CHOICES.items():
+        if key in cfg and str(cfg[key]).lower() not in allowed:
+            problems.append("`%s` must be one of %s: ignored" % (key, ", ".join(allowed)))
+            del cfg[key]
+    if "publish" in cfg and not isinstance(cfg["publish"], str):
+        problems.append("`publish` must be a string: ignored")
+        del cfg["publish"]
+    return cfg, problems
+
+
+def load_config(root):
+    return read_config(root)[0]
 
 
 def state_dir(root):
@@ -127,17 +268,97 @@ def state_dir(root):
 def load_state(root):
     try:
         with open(os.path.join(state_dir(root), "gate.json"), encoding="utf-8") as f:
-            return json.load(f)
+            st = json.load(f)
     except (OSError, ValueError):
         return {}
+    return st if isinstance(st, dict) else {}
 
 
 def save_state(root, st):
     path = os.path.join(state_dir(root), "gate.json")
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(st, f, indent=1)
-    os.replace(tmp, path)
+    tmp = "%s.%d.tmp" % (path, os.getpid())  # one temp file per process: hooks run in parallel
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(st, f, indent=1)
+        for attempt in range(6):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:  # Windows: another hook has the file open for a moment
+                if attempt == 5:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _try_lock(f):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(f):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+@contextlib.contextmanager
+def state_lock(root):
+    """One writer at a time: Claude Code runs a hook per tool call, often several at once.
+    Never held while a command runs. After LOCK_WAIT seconds a hook goes on without it."""
+    try:
+        f = open(os.path.join(state_dir(root), "gate.lock"), "a+")
+    except OSError:
+        yield
+        return
+    with f:
+        deadline = time.time() + LOCK_WAIT
+        locked = _try_lock(f)
+        while not locked and time.time() < deadline:
+            time.sleep(0.02)
+            locked = _try_lock(f)
+        try:
+            yield
+        finally:
+            if locked:
+                _unlock(f)
+
+
+@contextlib.contextmanager
+def updating_state(root):
+    """Read, change and write gate.json as one step. Nothing is written if the body raises."""
+    with state_lock(root):
+        st = load_state(root)
+        yield st
+        save_state(root, st)
+
+
+def green_trees(rec):
+    rec = rec or {}
+    return [t for t in [rec.get("tree")] + list(rec.get("trees") or []) if t]
+
+
+def is_green(st, tree):
+    """Was this exact tree green, for the fast test or (with test_files) the new tests?"""
+    return bool(tree) and tree in green_trees(st.get("green"))
 
 
 def main_root(root):
@@ -157,10 +378,23 @@ def log_event(root, event, detail="", kinds=None):
             rec["kinds"] = kinds
         if detail:
             rec["detail"] = clip(detail, 300)
-        with open(os.path.join(d, "events.jsonl"), "a", encoding="utf-8") as f:
+        path = os.path.join(d, "events.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    except Exception:
+        if os.path.getsize(path) > EVENTS_MAX_BYTES:
+            rotate_events(path)
+    except Exception:  # the log must never break a gate
         pass
+
+
+def rotate_events(path):
+    """Keep the newer half of a grown event log; reports look back days, not years."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.readlines()
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.writelines(lines[len(lines) // 2:])
+    os.replace(tmp, path)
 
 
 def bump(st, event, root=None, detail="", kinds=None):
@@ -220,13 +454,22 @@ def command_spec(spec):
     return (spec or ""), ""
 
 
+def quote_arg(s):
+    """Quote a path for the shell the command runs in: cmd.exe on Windows, sh elsewhere."""
+    if os.name == "nt":
+        return subprocess.list2cmdline([s])
+    return shlex.quote(s)
+
+
 def run(root, spec, timeout, file=None):
     """Run a configured command. Returns (status, output) with status green|red|env."""
     cmd, sub = command_spec(spec)
     if file is not None:
         # {file} is relative to where the command runs.
         rel = os.path.relpath(os.path.join(root, file), os.path.join(root, sub)) if sub else file
-        cmd = cmd.replace("{file}", shlex.quote(rel))
+        cmd = cmd.replace("{file}", quote_arg(rel.replace(os.sep, "/")))
+    if not os.path.isdir(os.path.join(root, sub)):
+        return "env", "the command's cwd `%s` does not exist (.sensei/config.json)" % sub
     try:
         p = subprocess.run(
             cmd, shell=True, cwd=os.path.join(root, sub),
@@ -234,7 +477,7 @@ def run(root, spec, timeout, file=None):
             timeout=timeout, env={**os.environ, "CI": os.environ.get("CI", "1")},
         )
     except subprocess.TimeoutExpired:
-        return "env", "timed out after %ss: %s" % (timeout, cmd)
+        return "env", "timed out after %ds: %s" % (timeout, cmd)
     out = p.stdout.decode("utf-8", "replace")
     if p.returncode == 0:
         return "green", out
@@ -243,6 +486,10 @@ def run(root, spec, timeout, file=None):
     if not out.strip():
         out = "`%s` exited with code %d and printed nothing" % (cmd, p.returncode)
     return "red", out
+
+
+# What sensei itself writes while it works must not change the tree it judges.
+OWN_PATHS = [":(exclude).sensei/state", ":(exclude).sensei/now", ":(exclude).sensei/look"]
 
 
 def fingerprint(root):
@@ -260,11 +507,34 @@ def fingerprint(root):
         else:
             os.remove(tmp)
         env = {**os.environ, "GIT_INDEX_FILE": tmp}
-        git(root, "add", "-A", "--", ".", env=env)
+        git(root, "add", "-A", "--", ".", *OWN_PATHS, env=env)
         return git(root, "write-tree", env=env).strip()
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+
+
+def run_leftovers(root, before, after):
+    """(paths a command changed between two fingerprints, harmless). Harmless when all of them
+    are files git does not track and that are not code: the logs and reports a test run leaves."""
+    if not before or not after or before == after:
+        return [], True
+    changed = [p for p in git(root, "diff-tree", "-r", "-z", "--name-only", "--no-renames",
+                              before, after).split("\0") if p]
+    listed = git(root, "ls-files", "-z", *(["--"] + changed if len(changed) <= 100 else []))
+    tracked = set(p for p in listed.split("\0") if p)
+    harmless = all(p not in tracked and os.path.splitext(p)[1].lower() not in CODE_EXT for p in changed)
+    return changed, harmless
+
+
+def after_run(root, tree):
+    """The trees to count as green after a green command: the tree it ran on, plus the one
+    with its leftovers when the run only left logs and reports behind. `stable` is False when
+    tracked files or code changed while it ran (another edit, or a test that writes code)."""
+    after = fingerprint(root)
+    changed, harmless = run_leftovers(root, tree, after)
+    return {"trees": [tree] + ([after] if changed and harmless else []), "stable": harmless,
+            "leftovers": changed if harmless else [], "changed": [] if harmless else changed}
 
 
 def fast_test(cfg):
@@ -293,50 +563,93 @@ def test_files_command(spec, root, files):
     rels = [os.path.relpath(os.path.join(root, f), base).replace(os.sep, "/") for f in files]
     names = sorted({os.path.splitext(os.path.basename(f))[0].split(".")[0] for f in files})
     dirs = sorted({"./" + (os.path.dirname(r) or ".") for r in rels})
-    cmd = cmd.replace("{files}", " ".join(shlex.quote(r) for r in rels)).replace("{names}", "|".join(names))
-    cmd = cmd.replace("{dirs}", " ".join(shlex.quote(d) for d in dirs))
+    cmd = cmd.replace("{files}", " ".join(quote_arg(r) for r in rels)).replace("{names}", "|".join(names))
+    cmd = cmd.replace("{dirs}", " ".join(quote_arg(d) for d in dirs))
     return {"run": cmd, "cwd": sub} if sub else cmd
 
 
-def verify_new_tests(root, cfg, st, spec):
-    files = new_tests(root, st)
+def timed_run(root, spec, timeout):
+    t0 = time.time()
+    status, out = run(root, spec, timeout)
+    return status, out, time.time() - t0
+
+
+def note_run(st, root, key, tree, status, secs, out=""):
+    """Bookkeeping for one test run: time the gates spent in this work, recent durations of
+    green runs, and the red tree. A red tree that later goes green without a change is a
+    flaky test, not a fix: it is counted, so a gate that blocks on noise shows up."""
+    st["gate_seconds"] = round(st.get("gate_seconds", 0) + secs, 1)
+    red = st.get("last_red") or {}
+    if status == "green":
+        times = st.setdefault("timings", {})
+        times[key] = (times.get(key) or [])[-4:] + [round(secs, 1)]
+        if red.get("tree") == tree and red.get("key") == key:
+            bump(st, "flaky", root, red.get("detail", ""))
+        st.pop("last_red", None)
+    elif status == "red":
+        st["last_red"] = {"tree": tree, "key": key, "detail": tail(out, 2)}
+
+
+def record_green(root, key, tree, secs, scope, rec):
+    """A green run for `tree`, written under the state lock. `scope` is `green` (the fast test,
+    or the full test) or `tests_green` (the new tests only)."""
+    post = after_run(root, tree)
+    diff = staged_diff(root, True) if scope == "green" else ""
+    with updating_state(root) as st:
+        note_run(st, root, key, tree, "green", secs)
+        rec = dict(rec, tree=tree, trees=post["trees"], ts=int(time.time()))
+        if post["leftovers"]:
+            rec["leftovers"] = post["leftovers"][:10]
+        if post["changed"]:
+            rec["changed_by_run"] = post["changed"][:10]
+        st[scope] = rec
+        if scope == "green":
+            remember_files(st, "green_files", diff, ",".join(rec.get("what") or []))
+            if post["stable"]:
+                st["touched"] = []  # else a file changed while the tests ran: the next Stop runs again
+            st.pop("unverified", None)
+        st.pop("accepted_red", None)
+        st.pop("expected_red", None)
+
+
+def record_not_green(root, key, tree, status, secs, out):
+    with updating_state(root) as st:
+        note_run(st, root, key, tree, status, secs, out)
+        if status == "env":
+            st["unverified"] = {"tree": tree, "ts": int(time.time()), "reason": tail(out, 3)}
+
+
+def verify_new_tests(root, cfg, spec, files):
+    """With commands.test_files: run only the test files written or changed in this work."""
     if not files:
         return "none", ""
     tree = fingerprint(root)
-    if tree and ((st.get("green") or {}).get("tree") == tree or (st.get("tests_green") or {}).get("tree") == tree):
+    st = load_state(root)
+    if is_green(st, tree) or (tree and tree in green_trees(st.get("tests_green"))):
         return "green", ""
-    status, out = run(root, test_files_command(spec, root, files), timeout_for(cfg, "test_fast", 600))
+    status, out, secs = timed_run(root, test_files_command(spec, root, files), timeout_for(cfg, "test_fast", 600))
     if status == "green":
-        st["tests_green"] = {"tree": tree, "ts": int(time.time()), "files": files}
-        st.pop("accepted_red", None)
-        st.pop("expected_red", None)
-    elif status == "env":
-        st["unverified"] = {"tree": tree, "ts": int(time.time()), "reason": tail(out, 3)}
+        record_green(root, "test_files", tree, secs, "tests_green", {"files": files})
+    else:
+        record_not_green(root, "test_files", tree, status, secs, out)
     return status, tail(out)
 
 
-def verify(root, cfg, st):
+def verify(root, cfg):
     """Run the fast test unless the current tree is already green.
     Returns (status, detail); status green|red|env|none."""
     key, spec = fast_test(cfg)
     if not spec:
         return "none", ""
     tree = fingerprint(root)
-    green = st.get("green") or {}
-    if tree and green.get("tree") == tree:
+    if is_green(load_state(root), tree):
         return "green", ""
-    status, out = run(root, spec, timeout_for(cfg, "test_fast", 600))
-    now = int(time.time())
+    status, out, secs = timed_run(root, spec, timeout_for(cfg, "test_fast", 600))
     if status == "green":
         what = ["build", "test"] if key != "build" else ["build"]
-        st["green"] = {"tree": tree, "ts": now, "what": what, "by": [key]}
-        remember_files(st, "green_files", staged_diff(root, True), ",".join(what))
-        st["touched"] = []
-        st.pop("unverified", None)
-        st.pop("accepted_red", None)
-        st.pop("expected_red", None)
-    elif status == "env":
-        st["unverified"] = {"tree": tree, "ts": now, "reason": tail(out, 3)}
+        record_green(root, key, tree, secs, "green", {"what": what, "by": [key]})
+    else:
+        record_not_green(root, key, tree, status, secs, out)
     return status, tail(out)
 
 
@@ -579,23 +892,19 @@ def cmd_run(args):
         return 1
     st = load_state(root)
     tree = fingerprint(root)
-    green = st.get("green") or {}
-    if key in ("test", "test_fast") and tree and green.get("tree") == tree and key in (green.get("by") or []):
+    if key in ("test", "test_fast") and is_green(st, tree) and key in ((st.get("green") or {}).get("by") or []):
         print("%s: green already for this tree" % key)
         return 0
     print("$ %s" % command_spec(spec)[0], flush=True)
-    status, out = run(root, spec, timeout_for(cfg, key, 1800))
+    status, out, secs = timed_run(root, spec, timeout_for(cfg, key, 1800))
     print(tail(out, 40))
-    if status == "green" and key in ("test", "test_fast"):
-        by = ["test", "test_fast"] if key == "test" else ["test_fast"]
-        st["green"] = {"tree": tree, "ts": int(time.time()), "what": ["build", "test"], "by": by}
-        remember_files(st, "green_files", staged_diff(root, True), "build,test")
-        st["touched"] = []
-        st.pop("unverified", None)
-        st.pop("accepted_red", None)
-        st.pop("expected_red", None)
-        save_state(root, st)
-    print("%s: %s" % (key, status))
+    if key in ("test", "test_fast"):
+        if status == "green":
+            by = ["test", "test_fast"] if key == "test" else ["test_fast"]
+            record_green(root, key, tree, secs, "green", {"what": ["build", "test"], "by": by})
+        else:
+            record_not_green(root, key, tree, status, secs, out)
+    print("%s: %s (%ds)" % (key, status, secs))
     return 0 if status == "green" else (3 if status == "env" else 2)
 
 
@@ -666,6 +975,9 @@ def cmd_session_start(inp):
         out.extend(summary)
 
     if root:
+        note = config_note(root)
+        if note:
+            out.append(note)
         rules = team_rules(root)
         if rules:
             out.append("[sensei] Team rules (.sensei/team.md): how Claude works here for everyone; "
@@ -693,12 +1005,16 @@ def cmd_session_start(inp):
                        "Before building or changing a screen, run `gate.py taste` and apply every "
                        "pattern whose 'When' fits." % len(patterns))
         if inp.get("transcript_path") or inp.get("source") in ("startup", "clear", "compact"):
-            st = load_state(root)
-            if inp.get("transcript_path"):
-                st["transcript"] = inp["transcript_path"]
-            if inp.get("source") != "resume":
-                st.pop("ctx_seen", None)  # a fresh context has read nothing yet
-            save_state(root, st)
+            with updating_state(root) as st:
+                if inp.get("transcript_path"):
+                    st["transcript"] = inp["transcript_path"]
+                if inp.get("source") != "resume":
+                    st.pop("ctx_seen", None)  # a fresh context has read nothing yet
+                if inp.get("source") in ("startup", "clear"):
+                    st.pop("warned", None)  # setup warnings come back once per session
+                slow = slow_test_note(cfg, st)
+            if slow:
+                out.append(slow)
         card, branch = branch_card(root)
         if os.path.isfile(card):
             with open(card, encoding="utf-8") as f:
@@ -727,53 +1043,112 @@ def cmd_session_start(inp):
     return 0
 
 
+def config_note(root):
+    """One line when .sensei/config.json is broken or partly ignored: never fail silently."""
+    if not os.path.isfile(config_path(root)):
+        return ""
+    cfg, problems = read_config(root)
+    if not problems:
+        return ""
+    if cfg is None:
+        return "[sensei] .sensei/config.json is %s. Tell the user before other work." % problems[0]
+    return clip("[sensei] .sensei/config.json: %s." % "; ".join(problems[:3]), 400)
+
+
+def slow_test_note(cfg, st):
+    key = fast_test(cfg)[0]
+    if not key or (cfg.get("commands") or {}).get("test_files"):
+        return ""
+    times = sorted((st.get("timings") or {}).get(key) or [])
+    if len(times) < 3 or times[len(times) // 2] < SLOW_TEST:
+        return ""
+    med = int(times[len(times) // 2])
+    return ("[sensei] The fast test takes ~%dm%02ds at the end of each turn with changes. If the user "
+            "mentions slow turns, suggest `commands.test_files` (each turn then runs only the new tests)."
+            % (med // 60, med % 60))
+
+
 # ---------------------------------------------------------------- check-edit
+
+def check_config_edit(root):
+    """Claude just edited .sensei/config.json: a broken file turns the gates off, so say it now."""
+    _, problems = read_config(root)
+    if problems:
+        print(json.dumps({"decision": "block",
+                          "reason": "sensei: .sensei/config.json: %s" % "; ".join(problems[:6])}))
+    return 0
+
 
 def cmd_check_edit(inp):
     if skipping():
         return 0
-    path = (inp.get("tool_input") or {}).get("file_path") or ""
-    root = repo_root(os.path.dirname(path) if path else inp.get("cwd"))
-    cfg = load_config(root) if root else None
-    if not cfg or not path:
+    ti = inp.get("tool_input") or {}
+    path = ti.get("file_path") or ti.get("notebook_path") or ""
+    if not path:
+        return 0
+    root = repo_root(os.path.dirname(path) or inp.get("cwd"))
+    if not root:
         return 0
     rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
     if rel.startswith(".."):
         return 0
     rel = rel.replace(os.sep, "/")
+    if rel == ".sensei/config.json":
+        return check_config_edit(root)
+    cfg = load_config(root)
+    if not cfg or (cfg.get("gates") or {}).get("edit") is False:
+        return 0
     if matches(rel, cfg.get("ignore", DEFAULT_IGNORE)):
         return 0
 
-    st = load_state(root)
-    touched = st.setdefault("touched", [])
-    st.setdefault("task_start", int(time.time()))
-    if rel not in touched:
-        touched.append(rel)
-    save_state(root, st)
+    with updating_state(root) as st:
+        touched = st.setdefault("touched", [])
+        st.setdefault("task_start", int(time.time()))
+        if rel not in touched:
+            touched.append(rel)
+        warned = list(st.get("warned") or [])
 
+    deadline = time.time() + EDIT_BUDGET
+    notes, new_warned = [], []
     for chk in cfg.get("checks") or []:
         globs = chk.get("glob", "")
         globs = globs.split(",") if isinstance(globs, str) else globs
         if not matches(rel, globs):
             continue
-        status, out = run(root, chk, timeout_for(cfg, "check", 60), file=rel)
+        left = deadline - time.time()
+        if left < 2:
+            break  # the hook would be stopped mid-check; the Stop gate still runs the tests
+        cmd, _ = command_spec(chk)
+        status, out = run(root, chk, min(timeout_for(cfg, "check", 60), left), file=rel)
         if status == "red":
-            bump(st, "edit_red", root, rel)
-            save_state(root, st)
-            cmd, _ = command_spec(chk)
+            with updating_state(root) as st:
+                bump(st, "edit_red", root, rel)
             print(json.dumps({
                 "decision": "block",
                 "reason": "sensei check failed for %s (%s):\n%s" % (rel, cmd, tail(out)),
             }))
             return 0
+        if status == "env" and cmd not in warned + new_warned:
+            new_warned.append(cmd)
+            notes.append("sensei: the check `%s` could not run, so edits to %s are not checked: %s"
+                         % (cmd, ",".join(globs), tail(out, 2)))
+    if new_warned:
+        with updating_state(root) as st:
+            st["warned"] = list(dict.fromkeys((st.get("warned") or []) + new_warned))
 
-    issues = consistency_issues(rel, added_lines(root, rel), cfg)
-    if issues and consistency_mode(cfg) != "off":
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PostToolUse",
-            "additionalContext": "sensei consistency (%s): use the product's tokens and components "
-                                 "instead:\n%s" % (rel, "\n".join("- " + i for i in issues[:5])),
-        }}))
+    msg = {}
+    if notes:
+        msg["systemMessage"] = clip("\n".join(notes), 600)
+    if UI_FILE.search(rel) and consistency_mode(cfg) != "off":
+        issues = consistency_issues(rel, added_lines(root, rel), cfg)
+        if issues:
+            msg["hookSpecificOutput"] = {
+                "hookEventName": "PostToolUse",
+                "additionalContext": "sensei consistency (%s): use the product's tokens and components "
+                                     "instead:\n%s" % (rel, "\n".join("- " + i for i in issues[:5])),
+            }
+    if msg:
+        print(json.dumps(msg))
     return 0
 
 
@@ -834,43 +1209,46 @@ def cmd_stop(inp, agent=False):
     gate_key = "agent" if agent else "stop"
     if not cfg or skipping() or (cfg.get("gates") or {}).get(gate_key) is False:
         return 0
-    st = load_state(root)
-    if not st.get("touched"):
+    snapshot = load_state(root)
+    if not snapshot.get("touched"):
         return 0
-    if not inp.get("stop_hook_active"):
-        st["blocks"] = 0
 
+    # The tests run outside the state lock; their result is written under it, on a fresh read.
     files_spec = (cfg.get("commands") or {}).get("test_files")
     if files_spec:
-        status, detail = verify_new_tests(root, cfg, st, files_spec)
-        shown = command_spec(test_files_command(files_spec, root, new_tests(root, st)))[0]
+        files = new_tests(root, snapshot)
+        status, detail = verify_new_tests(root, cfg, files_spec, files)
+        shown = command_spec(test_files_command(files_spec, root, files))[0]
     else:
-        status, detail = verify(root, cfg, st)
+        status, detail = verify(root, cfg)
         shown = command_spec(fast_test(cfg)[1] or "")[0]
+    tree = fingerprint(root) if status == "red" else ""
     msg = None
-    if status == "red":
-        sig = red_signature(detail)
-        if st.get("expected_red") and st["expected_red"] == fingerprint(root):
-            msg = None  # a reproduction test, red on purpose (fix flow)
-        elif st.get("blocks", 0) >= MAX_BLOCKS or sig == st.get("accepted_red"):
-            st["unverified"] = {"tree": fingerprint(root), "ts": int(time.time()), "reason": "tests red"}
-            st["accepted_red"] = sig
-            bump(st, "unverified", root, "tests red")
-            msg = {"systemMessage": "sensei: tests are still red; this change is unverified."}
-        else:
-            st["blocks"] = st.get("blocks", 0) + 1
-            bump(st, "agent_block" if agent else "stop_block", root, tail(detail, 3))
-            msg = {
-                "decision": "block",
-                "reason": "sensei: `%s` is red after your changes. Fix the cause (do not weaken "
-                          "or skip tests), or %s why it cannot pass.\n%s"
-                          % (shown,
-                             "say in your final report" if agent else "tell the user", detail),
-            }
-    elif status == "env":
-        bump(st, "unverified", root, "environment: " + tail(detail, 2))
-        msg = {"systemMessage": "sensei: could not verify (environment): " + clip(detail, 300)}
-    save_state(root, st)
+    with updating_state(root) as st:
+        if not inp.get("stop_hook_active"):
+            st["blocks"] = 0
+        if status == "red":
+            sig = red_signature(detail)
+            if st.get("expected_red") and st["expected_red"] == tree:
+                msg = None  # a reproduction test, red on purpose (fix flow)
+            elif st.get("blocks", 0) >= MAX_BLOCKS or sig == st.get("accepted_red"):
+                st["unverified"] = {"tree": tree, "ts": int(time.time()), "reason": "tests red"}
+                st["accepted_red"] = sig
+                bump(st, "unverified", root, "tests red")
+                msg = {"systemMessage": "sensei: tests are still red; this change is unverified."}
+            else:
+                st["blocks"] = st.get("blocks", 0) + 1
+                bump(st, "agent_block" if agent else "stop_block", root, tail(detail, 3))
+                msg = {
+                    "decision": "block",
+                    "reason": "sensei: `%s` is red after your changes. Fix the cause (do not weaken "
+                              "or skip tests), or %s why it cannot pass.\n%s"
+                              % (shown,
+                                 "say in your final report" if agent else "tell the user", detail),
+                }
+        elif status == "env":
+            bump(st, "unverified", root, "environment: " + tail(detail, 2))
+            msg = {"systemMessage": "sensei: could not verify (environment): " + clip(detail, 300)}
     if msg:
         print(json.dumps(msg))
     return 0
@@ -878,7 +1256,7 @@ def cmd_stop(inp, agent=False):
 
 # ---------------------------------------------------------------- commit gate
 
-GIT_COMMIT = re.compile(r"(^|[;&|(\s])git(\s+-[cC]\s+\S+)*\s+commit\b")
+GIT_COMMIT = re.compile(r"(^|[;&|({\s\"'`])git(\.exe)?(\s+-[cC]\s+\S+)*\s+commit\b")
 TEST_PATH = re.compile(
     r"(^|/)(tests?|__tests__|specs?|e2e)/|[._-](test|spec)s?\.[A-Za-z]+$|"
     r"Tests?\.cs$|_test\.(go|py|rb)$|(^|/)test_[^/]+\.py$|\.Tests?/"
@@ -1089,16 +1467,15 @@ def commit_problems(root, cfg, all_tracked=False):
         return []
     problems = scan(diff, cfg)
 
-    st = load_state(root)
     linked = in_linked_worktree(root)
     carried_what = carried(root, "green_files", diff) if linked else None
     if carried_what is not None:
-        st["green"] = {"tree": fingerprint(root), "ts": int(time.time()),
-                       "what": carried_what + ["carried"]}
+        tree = fingerprint(root)
+        with updating_state(root) as st:
+            st["green"] = {"tree": tree, "ts": int(time.time()), "what": carried_what + ["carried"]}
         status, detail = "green", ""
     else:
-        status, detail = verify(root, cfg, st)
-    save_state(root, st)
+        status, detail = verify(root, cfg)
     if linked and not reviewed(root, all_tracked) and carried(root, "reviewed_files", diff) is not None:
         mark_reviewed(root, all_tracked)
     if status == "red":
@@ -1112,13 +1489,14 @@ def commit_problems(root, cfg, all_tracked=False):
     if (size > limit or shared) and not reviewed(root, all_tracked):
         why = "%d changed lines" % size if size > limit else "shared code (%s)" % shared[0]
         problems.append("%s need a review first: run /sensei:ship, or review and then "
-                        "`python3 <sensei>/hooks/gate.py mark-review`" % why)
+                        "`python3 \"%s\" mark-review`" % (why, os.path.abspath(__file__)))
     return problems
 
 
 KINDS = [("test weakened", "test_weakened"), ("silencer", "silencer"), ("empty catch", "empty_catch"),
          ("debug leftover", "debug"), ("possible secret", "secret"), ("fast tests are red", "tests_red"),
-         ("cannot verify", "env"), ("need a review", "review"), ("consistency", "consistency")]
+         ("cannot verify", "env"), ("need a review", "review"), ("consistency", "consistency"),
+         ("conflict marker", "conflict")]
 
 
 def problem_kinds(problems):
@@ -1152,16 +1530,30 @@ def shell_path(p, cwd):
     return os.path.normpath(p if os.path.isabs(p) else os.path.join(cwd, p))
 
 
-def git_calls(command, cwd):
+CMD_PREFIX = {"sudo", "command", "env", "time", "nice", "nohup", "exec", "if", "then", "else", "elif",
+              "do", "while", "until", "!", "&", "&&"}
+SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell"}
+
+
+def git_calls(command, cwd, depth=0):
     calls = []
     for seg in re.split(r"&&|\|\||[;\n|]", command):
         try:
             tokens = [t.strip("\"'") for t in shlex.split(seg, posix=False)]
         except ValueError:
             tokens = seg.split()
-        while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
+        if tokens:
+            tokens[0] = tokens[0].lstrip("({")
+            if not tokens[0]:
+                tokens = tokens[1:]
+        while tokens and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]) or tokens[0] in CMD_PREFIX):
             tokens = tokens[1:]
+            while tokens and tokens[0].startswith("-") and len(tokens) > 1:
+                tokens = tokens[1:]  # options of the prefix: `nice -n 5`, `env -i`
         if not tokens:
+            continue
+        if tokens[0] in SHELLS and len(tokens) > 2 and tokens[1] in ("-c", "-Command") and depth < 2:
+            calls += git_calls(" ".join(tokens[2:]), cwd, depth + 1)
             continue
         if tokens[0] in ("cd", "pushd", "Set-Location", "sl") and len(tokens) > 1:
             cwd = shell_path(tokens[1], cwd)
@@ -1237,29 +1629,53 @@ def cmd_pre_bash(inp):
         return 0
     calls = git_calls(command, inp.get("cwd") or ".")
     commit = next((c for c in reversed(calls) if c[1] == "commit"), None)
-    root = repo_root(commit[0] if commit else inp.get("cwd"))
-    cfg = load_config(root) if root else None
-    if not cfg or (cfg.get("gates") or {}).get("commit") is False:
+    if commit is None:
+        return 0  # "git commit" in a message, an echo or a file name: this command makes no commit
+    root = repo_root(commit[0])
+    if not root:
+        return 0
+    cfg = load_config(root)
+    if cfg is None:
+        broken = config_broken(root)
+        if broken:
+            print(json.dumps({"systemMessage": "sensei: commit not checked: .sensei/config.json is %s"
+                                               % broken}))
+        return 0
+    if (cfg.get("gates") or {}).get("commit") is False:
         return 0
     all_tracked = commit_scope(root, calls, commit)
     if all_tracked is None:
         return 0
     problems = commit_problems(root, cfg, all_tracked)
     if problems:
-        st = load_state(root)
-        bump(st, "commit_block", root, problems[0].splitlines()[0], problem_kinds(problems))
-        save_state(root, st)
+        with updating_state(root) as st:
+            bump(st, "commit_block", root, problems[0].splitlines()[0], problem_kinds(problems))
         sys.stderr.write(report(problems) + "\n")
         return 2
     return 0
+
+
+def config_broken(root):
+    """Why the config file that exists cannot be used, or ''."""
+    if not os.path.isfile(config_path(root)):
+        return ""
+    cfg, problems = read_config(root)
+    return problems[0] if cfg is None and problems else ""
 
 
 def cmd_git_pre_commit(_args):
     if skipping():
         return 0
     root = repo_root(".")
-    cfg = load_config(root) if root else None
-    if not cfg or (cfg.get("gates") or {}).get("commit") is False:
+    if not root:
+        return 0
+    cfg = load_config(root)
+    if cfg is None:
+        broken = config_broken(root)
+        if broken:
+            sys.stderr.write("sensei: commit not checked: .sensei/config.json is %s\n" % broken)
+        return 0
+    if (cfg.get("gates") or {}).get("commit") is False:
         return 0
     problems = commit_problems(root, cfg)
     if problems:
@@ -1284,7 +1700,7 @@ def cmd_git_prepare_msg(args):
     else:
         st = load_state(root)
         green = st.get("green") or {}
-        if not green.get("tree") or green.get("tree") != fingerprint(root):
+        if not is_green(st, fingerprint(root)):
             return 0
         parts = list(green.get("what") or [])
         if reviewed(root):
@@ -1307,9 +1723,9 @@ def cmd_mark_review(args):
         print("nothing staged to mark", file=sys.stderr)
         return 1
     h = mark_reviewed(root, all_tracked)
-    st = load_state(root)
-    remember_files(st, "reviewed_files", staged_diff(root, all_tracked), "review")
-    save_state(root, st)
+    diff = staged_diff(root, all_tracked)
+    with updating_state(root) as st:
+        remember_files(st, "reviewed_files", diff, "review")
     print("review recorded for diff %s" % h)
     return 0
 
@@ -1319,9 +1735,9 @@ def cmd_expect_red(_args):
     root = repo_root(".")
     if not root or not load_config(root):
         return 0
-    st = load_state(root)
-    st["expected_red"] = fingerprint(root)
-    save_state(root, st)
+    tree = fingerprint(root)
+    with updating_state(root) as st:
+        st["expected_red"] = tree
     print("red expected for the current tree; any further edit ends it")
     return 0
 
@@ -1331,11 +1747,10 @@ def cmd_status(_args):
     if not root:
         print(json.dumps({"repo": False}))
         return 0
-    cfg = load_config(root)
+    cfg, problems = read_config(root)
     st = load_state(root) if cfg else {}
     card, branch = branch_card(root)
-    hooks_dir = git(root, "rev-parse", "--git-path", "hooks").strip()
-    hooks_dir = os.path.join(root, hooks_dir) if hooks_dir and not os.path.isabs(hooks_dir) else hooks_dir
+    hooks_dir = hooks_path(root)
 
     def ours(name):
         try:
@@ -1352,7 +1767,9 @@ def cmd_status(_args):
         counts["skipped" if v == "skipped" else "gated" if v else "ungated"] += 1
 
     green = st.get("green") or {}
-    print(json.dumps({
+    key = fast_test(cfg)[0] if cfg else None
+    times = sorted((st.get("timings") or {}).get(key) or []) if key else []
+    out = {
         "repo": True,
         "setup": bool(cfg),
         "branch": branch,
@@ -1366,7 +1783,25 @@ def cmd_status(_args):
         "project_map": map_check(root)["map"],
         "team_rules": len(team_rules(root)),
         "not_in_git": unshared_files(root),
-    }, indent=1))
+    }
+    if problems:
+        out["config_problems"] = problems
+    if times:
+        out["fast_test_seconds"] = int(times[len(times) // 2])
+    if st.get("gate_seconds"):
+        out["gate_seconds_this_work"] = int(st["gate_seconds"])
+    if green.get("leftovers"):
+        out["test_leftovers"] = green["leftovers"]  # untracked files the fast test writes: .gitignore them
+    if green.get("changed_by_run"):
+        # files that changed while the fast test ran: commits of this tree stay without a trailer
+        out["changed_during_test"] = green["changed_by_run"]
+    stale = outdated_hooks(root) if cfg else []
+    if stale:
+        out["git_hooks_outdated"] = stale
+    flaky = [e for e in read_events(root, int(time.time()) - 30 * 86400) if e.get("event") == "flaky"]
+    if flaky:
+        out["flaky_30d"] = len(flaky)
+    print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0
 
 
@@ -1375,59 +1810,112 @@ def hooks_path(root):
     return d if os.path.isabs(d) else os.path.join(root, d)
 
 
-def install_hooks(root, append=False, only_missing=False):
-    hooks_dir = hooks_path(root)
-    os.makedirs(hooks_dir, exist_ok=True)
+HOOK_BLOCK = re.compile(r"%s start\n(.*?)%s end\n" % (TAG, TAG), re.S)
+HOOK_BLOCK_WS = re.compile(r"\n*%s start\n.*?%s end\n" % (TAG, TAG), re.S)
+
+
+def hook_bodies():
+    """The sensei part of the git hooks. It fails open: with no python3 3.8+ or no gate.py
+    (sensei uninstalled) the commit goes through, ungated, with one line on stderr."""
     me = os.path.realpath(__file__)
     # $SENSEI_GATE first (tests, dev), then the newest installed sensei so plugin updates reach
     # the git hooks, then the path this was installed from.
     find = ('g="${SENSEI_GATE:-}"; [ -f "$g" ] || '
             'g=$(ls -d "$HOME"/.claude/plugins/cache/*/sensei/*/hooks/gate.py 2>/dev/null | sort -V | tail -n1); '
-            '[ -f "$g" ] || g=%s' % shlex.quote(me))
-    bodies = {
-        "pre-commit": '%s\n[ -n "$g" ] && { python3 "$g" git-pre-commit || exit 1; }\n' % find,
-        "prepare-commit-msg": '%s\n[ -n "$g" ] && python3 "$g" git-prepare-msg "$@"\n' % find,
+            '[ -f "$g" ] || g=%s\n'
+            'py=python3; command -v python3 >/dev/null 2>&1 || { py=python; '
+            '"$py" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1 || py=; }\n'
+            % shlex.quote(me))
+    return {
+        "pre-commit": find + 'if [ -f "$g" ] && [ -n "$py" ]; then "$py" "$g" git-pre-commit || exit 1; '
+                             'else echo "sensei: no python3 or gate.py, commit not checked" >&2; fi\n',
+        "prepare-commit-msg": find + 'if [ -f "$g" ] && [ -n "$py" ]; then "$py" "$g" git-prepare-msg "$@"; fi\n',
     }
-    installed, conflicts = [], []
-    for name, body in bodies.items():
+
+
+def hooks_tracked(root, hooks_dir):
+    """A hooks folder committed to the repo (core.hooksPath) is the team's: never rewritten silently."""
+    rel = os.path.relpath(os.path.realpath(hooks_dir), os.path.realpath(root))
+    return not rel.startswith("..") and bool(git(root, "ls-files", "--", rel).strip())
+
+
+def install_hooks(root, mode="install"):
+    """mode: install (new hooks only, report foreign ones), append (add to foreign hooks),
+    repair (session start: add missing and update outdated sensei blocks, nothing else),
+    remove (take the sensei blocks out)."""
+    hooks_dir = hooks_path(root)
+    res = {"dir": hooks_dir, "created": [], "updated": [], "removed": [], "conflicts": []}
+    if mode != "remove":
+        os.makedirs(hooks_dir, exist_ok=True)
+    shared = mode == "repair" and hooks_tracked(root, hooks_dir)
+    for name, body in hook_bodies().items():
         path = os.path.join(hooks_dir, name)
         block = "%s start\n%s%s end\n" % (TAG, body, TAG)
-        if os.path.exists(path):
+        try:
             with open(path, encoding="utf-8") as f:
                 old = f.read()
-            if TAG in old:
-                if only_missing:
-                    continue
-                new = re.sub(r"%s start\n.*?%s end\n" % (TAG, TAG), lambda _: block, old, flags=re.S)
-            elif append:
-                new = old.rstrip("\n") + "\n\n" + block
-            else:
-                conflicts.append(path)
+        except OSError:
+            old = None
+        if mode == "remove":
+            if old is not None and TAG in old:
+                new = HOOK_BLOCK_WS.sub("\n", old).rstrip("\n") + "\n"
+                if new.strip() in ("", "#!/bin/sh"):
+                    os.remove(path)
+                else:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(new)
+                res["removed"].append(name)
+            continue
+        if old is None:
+            new, kind = "#!/bin/sh\n" + block, "created"
+        elif TAG in old:
+            new, kind = HOOK_BLOCK.sub(lambda _: block, old, count=1), "updated"
+            if new == old:
                 continue
+        elif mode == "append":
+            new, kind = old.rstrip("\n") + "\n\n" + block, "created"
         else:
-            new = "#!/bin/sh\n" + block
+            res["conflicts"].append(path)
+            continue
+        if shared:
+            continue
         with open(path, "w", encoding="utf-8") as f:
             f.write(new)
         os.chmod(path, 0o755)
-        installed.append(name)
-    return hooks_dir, installed, conflicts
+        res[kind].append(name)
+    return res
 
 
 def repair_git_hooks(root, cfg):
     if (cfg.get("gates") or {}).get("commit") is False:
         return ""
     try:
-        _, installed, conflicts = install_hooks(root, only_missing=True)
+        res = install_hooks(root, mode="repair")
     except OSError:
         return ""
     notes = []
-    if installed:
-        notes.append("[sensei] Missing git hooks reinstalled: %s." % ", ".join(installed))
-    if conflicts:
+    if res["created"]:
+        notes.append("[sensei] Missing git hooks reinstalled: %s." % ", ".join(res["created"]))
+    if res["conflicts"]:
         notes.append("[sensei] git hooks without sensei: %s. Tell the user once: `gate.py "
                      "install-git-hooks --append` adds the gate to them."
-                     % ", ".join(os.path.basename(c) for c in conflicts))
+                     % ", ".join(os.path.basename(c) for c in res["conflicts"]))
     return " ".join(notes)
+
+
+def outdated_hooks(root):
+    """sensei blocks in the git hooks that differ from what this version writes."""
+    out = []
+    for name, body in hook_bodies().items():
+        try:
+            with open(os.path.join(hooks_path(root), name), encoding="utf-8") as f:
+                old = f.read()
+        except OSError:
+            continue
+        m = HOOK_BLOCK.search(old)
+        if m and m.group(1) != body:
+            out.append(name)
+    return out
 
 
 def cmd_install_git_hooks(args):
@@ -1435,15 +1923,18 @@ def cmd_install_git_hooks(args):
     if not root:
         print("not a git repo", file=sys.stderr)
         return 1
-    hooks_dir, _, conflicts = install_hooks(root, append="--append" in args)
-    if conflicts:
+    if "--remove" in args:
+        res = install_hooks(root, mode="remove")
+        print("removed sensei from: %s" % (", ".join(res["removed"]) or "nothing (no sensei hooks)"))
+        return 0
+    res = install_hooks(root, mode="append" if "--append" in args else "install")
+    if res["conflicts"]:
         print("existing hooks not touched (rerun with --append to add sensei to them): "
-              + ", ".join(conflicts))
+              + ", ".join(res["conflicts"]))
         return 3
-    st = load_state(main_root(root))
-    st.setdefault("hooks_installed", int(time.time()))
-    save_state(main_root(root), st)
-    print("installed in %s" % hooks_dir)
+    with updating_state(main_root(root)) as st:
+        st.setdefault("hooks_installed", int(time.time()))
+    print("installed in %s" % res["dir"])
     return 0
 
 
@@ -1613,6 +2104,7 @@ def cmd_retro(args):
         "changed": {"files": len(paths), "lines": lines},
         "verified": trailer or "ungated",
         "gate_events": events,
+        "gate_seconds": int(st.get("gate_seconds") or 0),
         "tokens": tokens,
         "context": context_facts(root, st),
         "project_map": map_check(root),
@@ -1623,26 +2115,27 @@ def cmd_retro(args):
 
     if "--log" in args:
         logged_key = "%s %s" % (git(root, "rev-parse", ref).strip(), base)
-        if st.get("retro_logged") == logged_key:
-            print("already logged for %s" % ref)
-            return 0
         i = args.index("--log")
         lesson = args[i + 1] if i + 1 < len(args) else ""
         kind = args[args.index("--type") + 1] if "--type" in args else "change"
         home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
-        os.makedirs(home, exist_ok=True)
         row = " | ".join([
-            datetime.date.today().isoformat(), os.path.basename(root), kind, facts["size"],
+            # The main worktree's name: metrics count work done in linked worktrees too.
+            datetime.date.today().isoformat(), os.path.basename(main_root(root)), kind, facts["size"],
             facts["verified"], str((tokens or {}).get("total", "?")),
             lesson.replace("\n", " ").replace("|", "/").strip() or "clean",
             "ctx" if facts["context"]["used"] else "noctx",
         ])
-        with open(os.path.join(home, "journal.md"), "a", encoding="utf-8") as f:
-            f.write(row + "\n")
-        for key in ("events", "task_start", "blocks", "ctx", "ctx_seen"):
-            st.pop(key, None)
-        st["retro_logged"] = logged_key
-        save_state(root, st)
+        with updating_state(root) as st:
+            if st.get("retro_logged") == logged_key:
+                print("already logged for %s" % ref)
+                return 0
+            os.makedirs(home, exist_ok=True)
+            with open(os.path.join(home, "journal.md"), "a", encoding="utf-8") as f:
+                f.write(row + "\n")
+            for key in ("events", "task_start", "blocks", "ctx", "ctx_seen", "gate_seconds"):
+                st.pop(key, None)
+            st["retro_logged"] = logged_key
         print(row)
         return 0
     print(json.dumps(facts, indent=1, ensure_ascii=False))
@@ -1784,9 +2277,7 @@ def cmd_test_validity(args):
         git(root, "worktree", "remove", "--force", wt)
         shutil.rmtree(tmp, ignore_errors=True)
 
-    st = load_state(root)
-    head_status, head_out = verify(root, cfg, st)
-    save_state(root, st)
+    head_status, head_out = verify(root, cfg)
 
     if head_status != "green":
         verdict = "tests are not green on the current tree: fix that first"
@@ -2357,15 +2848,15 @@ def cmd_context(args):
         print("\n".join(out))
 
     if st is not None:
-        st.setdefault("task_start", int(time.time()))
-        seen.update(hashes)
-        st["ctx_seen"] = seen
-        ctx = st.setdefault("ctx", {"calls": 0, "selected": []})
-        ctx["calls"] += 1
-        ctx["selected"] = list(dict.fromkeys(ctx["selected"] + paths))[:60]
-        ctx["selected_bytes"] = sum(file_size(root, p) for p in ctx["selected"])
-        ctx["repo_bytes"] = sum(file_size(root, p) for p in code_files(root))
-        save_state(root, st)
+        repo_bytes = sum(file_size(root, p) for p in code_files(root))  # outside the lock: slow
+        with updating_state(root) as st:
+            st.setdefault("task_start", int(time.time()))
+            st["ctx_seen"] = dict(st.get("ctx_seen") or {}, **hashes)
+            ctx = st.setdefault("ctx", {"calls": 0, "selected": []})
+            ctx["calls"] = ctx.get("calls", 0) + 1
+            ctx["selected"] = list(dict.fromkeys((ctx.get("selected") or []) + paths))[:60]
+            ctx["selected_bytes"] = sum(file_size(root, p) for p in ctx["selected"])
+            ctx["repo_bytes"] = repo_bytes
     return 0
 
 
@@ -2451,6 +2942,12 @@ def main(argv):
         except Exception as e:  # a broken gate must never break the session
             print("sensei %s: internal error: %s" % (name, e), file=sys.stderr)
             return 1
+    if name in ("git-pre-commit", "git-prepare-msg"):
+        try:
+            return TOOLS[name](argv[2:])
+        except Exception as e:  # nor the user's commits: they go through, without a trailer
+            print("sensei %s: internal error, commit not checked: %s" % (name, e), file=sys.stderr)
+            return 0
     return TOOLS[name](argv[2:])
 
 
