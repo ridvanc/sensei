@@ -296,13 +296,13 @@ Durum (16 Aralık 2026): `gate.py map` (taslak, `--write`, `--check`), `gate.py 
 
 ### v0.11: üretim sağlamlığı (kod tamam)
 
-Durum (19 Aralık 2026): `prod-hardening` dalında, push edilmedi. 140 test yeşil (Python 3.11 ve 3.9; söz dizimi 3.8 uyumlu). Sabit yük değişmedi (~400 token).
+Durum (19 Aralık 2026): `prod-hardening` dalında, push edilmedi. 143 test yeşil (Python 3.11 ve 3.9; söz dizimi 3.8 uyumlu). Sabit yük değişmedi (~400 token).
 
 - **Paralel güvenlik:** state okuma-değiştirme-yazma bir kilit altında (`gate.lock`, en fazla 15 sn bekler, sonra kilitsiz devam eder); geçici dosya PID başına. 8 paralel düzenleme hook'u: önce 1/8 kayıt ve 5 çökme, şimdi 8/8.
 - **Görünür config hatası:** bozuk JSON, yanlış tip, bilinmeyen anahtar, hook sınırını aşan timeout oturum başında, düzenleme sonrasında, commit'te ve `status`'ta söylenir. Kapılar yalnızca dosya parse edilemezken kapalı.
 - **Açık düşen git hook'ları:** Python ya da eklenti yoksa commit geçer, "commit not checked" yazar; eski hook blokları oturum başında yenilenir; `install-git-hooks --remove`.
 - **Test artığı:** testin bıraktığı log ve raporlar yeşili düşürmez (`test_leftovers`); kodu değiştiren test `changed_during_test` olur.
-- **Tarama:** conflict işaretleri, yeni secret biçimleri, `.env` secret'ları, Go/Rust/XCTest/Cypress/JUnit/.NET test dosyaları ve skip'leri, iki satırlık Python `except: pass`.
+- **Tarama:** conflict işaretleri, yeni secret biçimleri, `.env` secret'ları, dokümanlardaki kod örnekleri muaf, Azurite anahtarı muaf, Go/Rust/XCTest/Cypress/JUnit/.NET test dosyaları ve skip'leri, iki satırlık Python `except: pass`.
 - **Ölçüm:** flaky sayımı (`report`, `status`), retro'da kapı süresi, yavaş hızlı test ipucu, `origin` ve `defect` yardımcıları (fix akışı kullanıyor).
 - **Look script'i:** spec önce doğrulanır, eksik araç adıyla söylenir, sunucu süreç ağacıyla kapanır (Ctrl-C dahil), çıkış kodları sabit.
 - Açık: Windows'ta testler koşmuyor (test komutları `sh` varsayıyor); CI'da Windows yok.

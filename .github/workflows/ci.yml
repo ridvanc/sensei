@@ -34,8 +34,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install -g @anthropic-ai/claude-code
-      - name: Validate
-        run: claude plugin validate .
+      - name: Validate (fresh checkout, warnings fail)
+        run: claude plugin validate . --profile directory --strict
       - name: Look script parses
         run: node --check scripts/look.mjs
       - name: Fixed token budget (max 700)

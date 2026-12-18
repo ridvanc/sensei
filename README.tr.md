@@ -232,6 +232,8 @@ Commit taraması şunları bloklar:
 - **secret'lar**: bulut anahtarları, private key'ler, token'lar ve commit'lenen bir `.env` dosyasındaki secret değerler (`.env.example` ve `VITE_` gibi public önekler geçer). Hiçbir zaman tam yazdırılmaz;
 - merge'den kalan **conflict işaretleri**.
 
+Dokümanlarda (`.md`, `.rst`, `.txt`) kod örnekleri artık ya da susturucu sayılmaz; secret'lar ve conflict işaretleri yine sayılır. Azure Storage emülatörünün herkese açık anahtarı geçer.
+
 Bir satırdaki `sensei-allow` o satırı her kural için geçirir. Bir kapıyı bilerek atlamak istersen söyle; Claude komutun başına `SENSEI_SKIP=1` koyar ve commit `skipped` olarak işaretlenir. Atlamalar gizlenmez, sayılır.
 
 Tüm ayarlar `.sensei/config.json` içindedir; bkz. [`skills/setup/references/config.md`](skills/setup/references/config.md).

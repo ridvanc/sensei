@@ -63,6 +63,28 @@ class Secrets(unittest.TestCase):
         self.assertEqual(problems(diff("src/demo.ts", [line])), [])
 
 
+    def test_the_storage_emulator_key_is_public(self):
+        azurite = ("Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/"
+                   "K1SZFPTOtr/KBHBeksoGMGw==")
+        line = '"Storage": "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=%s;"' % azurite
+        self.assertEqual(problems(diff("src/Api/appsettings.Development.json", [line])), [])
+        self.assertEqual(problems(diff(".env", ["AZURE_STORAGE_ACCESS_KEY=" + azurite])), [])
+        real = line.replace(azurite, "Zq" + "x9Lk3" * 17 + "==")
+        self.assertEqual(len(problems(diff("src/Api/appsettings.json", [real]))), 1)
+
+
+class Docs(unittest.TestCase):
+    def test_code_samples_in_docs_are_not_leftovers(self):
+        sample = ["```js", "console.log(result)", "// eslint-disable-next-line", "try { run() } catch {}",
+                  "breakpoint()", "except:", "pass", "```"]
+        self.assertEqual(problems(diff("README.md", sample), diff("docs/debugging.rst", sample)), [])
+
+    def test_docs_still_leak_secrets_and_conflicts(self):
+        p = problems(diff("docs/setup.md", ["key: AKIA" + "Q" * 16, "<<<<<<< HEAD"]))
+        self.assertEqual(len(p), 2, p)
+        self.assertEqual(len(problems(diff("src/run.js", ["console.log(result)"]))), 1)
+
+
 class EnvFiles(unittest.TestCase):
     def test_secret_values_in_env_files(self):
         p = problems(diff(".env", ["DB_PASSWORD=Sup3rSecretValue!", "PORT=8080", "LOG_LEVEL=debug"]))

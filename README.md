@@ -231,6 +231,8 @@ The commit scan blocks:
 - **secrets**: cloud keys, private keys, tokens, and secret values in a committed `.env` file (`.env.example` and public prefixes such as `VITE_` pass). They are never printed in full;
 - **conflict markers** left from a merge.
 
+In docs (`.md`, `.rst`, `.txt`) code samples are not leftovers or silencers; secrets and conflict markers still count. The Azure Storage emulator's published key passes.
+
 `sensei-allow` on a line passes that line for every rule. To skip a gate on purpose, say so; Claude prefixes the command with `SENSEI_SKIP=1` and the commit is marked `skipped`. Skips are counted, not hidden.
 
 All settings live in `.sensei/config.json`; see [`skills/setup/references/config.md`](skills/setup/references/config.md).

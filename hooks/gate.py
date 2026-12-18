@@ -1300,6 +1300,10 @@ SECRETS = [
     re.compile(r"(?i)aws_secret_access_key[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+]{40}\b"),
     re.compile(r"(?i)(api[_-]?key|secret|passw(or)?d|token)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9/+_\-]{16,}[\"']"),
 ]
+# Keys published on purpose: the Azure Storage emulator's account key (devstoreaccount1).
+PUBLIC_SECRETS = ("Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq",)
+# Prose: code samples in docs are not leftovers or silencers; secrets and conflict markers still count.
+DOC_FILE = re.compile(r"\.(md|mdx|markdown|rst|txt|adoc|asciidoc)$", re.I)
 # .env files hold KEY=value lines without quotes: a value under a secret-looking key is a leak.
 ENV_FILE = re.compile(r"(^|/)\.env(\.[\w.-]+)?$|\.env$")
 ENV_TEMPLATE = re.compile(r"\.(example|sample|template|dist|defaults?|schema)$", re.I)
@@ -1322,7 +1326,7 @@ def env_secret(path, line):
         return None
     key, value = m.group(1), m.group(2)
     if ENV_SECRET_KEY.search(key) and not ENV_PUBLIC_KEY.match(key) and len(value) >= 12 \
-            and not PLACEHOLDER.match(value):
+            and not PLACEHOLDER.match(value) and not any(k in value for k in PUBLIC_SECRETS):
         return key
     return None
 
@@ -1380,6 +1384,7 @@ def scan(diff, cfg):
     for f in files:
         path = f["path"]
         is_test = bool(TEST_PATH.search(path))
+        is_doc = bool(DOC_FILE.search(path))
         if SNAPSHOT.search(path):
             snaps += 1
             continue
@@ -1403,22 +1408,22 @@ def scan(diff, cfg):
                 m = SKIP_ADDED.search(line)
                 if m:
                     problems.append("test weakened: %s adds `%s`" % (path, m.group(0).strip()))
-            m = SILENCER.search(line)
+            m = None if is_doc else SILENCER.search(line)
             if m and not has_reason(line, m, prev):
                 problems.append("silencer without a reason comment: %s: `%s`" % (path, line.strip()[:80]))
             nxt = f["added"][i + 1] if i + 1 < len(f["added"]) and i + 1 not in breaks else None
-            empty = EMPTY_CATCH.search(line) or nxt is not None and (
+            empty = not is_doc and (EMPTY_CATCH.search(line) or nxt is not None and (
                 CATCH_OPEN.search(line) and nxt.strip() == "}"
-                or EXCEPT_OPEN.search(line) and nxt.strip() == "pass")
+                or EXCEPT_OPEN.search(line) and nxt.strip() == "pass"))
             if empty and not comment_reason(line) and not (nxt is not None and comment_reason(nxt)):
                 problems.append("empty catch: %s: `%s`" % (path, line.strip()[:80]))
-            if not is_test and DEBUG.search(line) and not matches(path, allow_debug):
+            if not is_test and not is_doc and DEBUG.search(line) and not matches(path, allow_debug):
                 problems.append("debug leftover: %s: `%s`" % (path, line.strip()[:80]))
             if CONFLICT.search(line):
                 problems.append("merge conflict marker: %s: `%s`" % (path, line.strip()[:40]))
             for rx in SECRETS:
                 s = rx.search(line)
-                if s:
+                if s and not any(k in s.group(0) for k in PUBLIC_SECRETS):
                     v = s.group(0)
                     problems.append("possible secret: %s: %s...%s" % (path, v[:4], v[-2:]))
                     break
