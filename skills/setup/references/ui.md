@@ -35,7 +35,7 @@ Then try the look script on the golden screen once:
 node <plugin root>/scripts/look.mjs <spec.json> [--from <folder with node_modules>]
 ```
 
-If Playwright is missing, say so and stop here; craft then falls back to reading the code.
+Exit 3 means Node 18+, Playwright or its Chromium is missing (the message names the fix); 4 means the app did not come up (the last lines of the server's output follow); 64 means the spec is wrong (every problem is listed). On 3, say so and stop here; craft then falls back to reading the code.
 
 ## 4. Write `.sensei/ui.md`
 
