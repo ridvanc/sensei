@@ -1248,6 +1248,68 @@ PLAN_NUDGE = ("[sensei] More than one step? Put the steps in your task list befo
               "and mark each step as it finishes.")
 
 
+PLAN_TOOLS = ("TaskCreate", "TaskUpdate", "TodoWrite")
+PLAN_LATE = ("[sensei] Files changed in this turn and your task list was not touched. If the request has more "
+             "steps, put them in the task list now (TaskCreate or TodoWrite, loaded with ToolSearch if deferred; "
+             "the app's plan list if you have one), this step done, then go on: the user follows the work there.")
+
+
+def last_request(transcript):
+    """(id of the user's latest request, whether a task-list tool was called since), from the end
+    of the transcript; None when it cannot tell."""
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 400000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except (OSError, TypeError, ValueError):
+        return None
+    used = False
+    for line in reversed(lines):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(o, dict):
+            continue
+        content = (o.get("message") or {}).get("content")
+        if o.get("type") == "assistant" and isinstance(content, list):
+            used = used or any(isinstance(b, dict) and b.get("type") == "tool_use" and (
+                b.get("name") in PLAN_TOOLS or str(b.get("name") or "").endswith("update_plan")) for b in content)
+        elif o.get("type") == "user" and not o.get("isMeta"):
+            blocks = content if isinstance(content, list) else [{"type": "text"}] if isinstance(content, str) else []
+            kinds = {b.get("type") for b in blocks if isinstance(b, dict)}
+            if "text" in kinds and "tool_result" not in kinds:
+                key = o.get("uuid") or hashlib.sha1(line.encode("utf-8", "replace")).hexdigest()[:16]
+                return key, used
+    return None
+
+
+def plan_late(st, sid, inp, cfg, request):
+    """The plan note, once per request, when files changed and the task list was not touched."""
+    if not request or request[1] or not sid or inp.get("agent_id"):
+        return ""
+    if (cfg.get("gates") or {}).get("plan") is False:
+        return ""
+    rec = session_rec(st, sid, inp)
+    if rec.get("plan_noted") == request[0]:
+        return ""
+    rec["plan_noted"] = request[0]
+    return PLAN_LATE
+
+
+def with_context(msg, text):
+    """Add `text` to a PostToolUse answer: to a block's reason, else as additional context."""
+    if not text:
+        return msg
+    if msg.get("decision") == "block":
+        msg["reason"] = msg.get("reason", "") + "\n\n" + text
+        return msg
+    out = msg.setdefault("hookSpecificOutput", {"hookEventName": "PostToolUse"})
+    out["additionalContext"] = (out.get("additionalContext", "") + "\n\n" + text).strip()
+    return msg
+
+
 def cmd_prompt(inp):
     """UserPromptSubmit: a request with more than one step starts with a visible plan. Said with
     every request, since a note given once at session start fades (seen live: no plan list).
@@ -1514,11 +1576,15 @@ def cmd_check_edit(inp):
         return 0
     sid = current_session(inp)
     ignored = matches(rel, cfg.get("ignore", DEFAULT_IGNORE))
+    request = last_request(inp.get("transcript_path")) if sid else None
     with updating_state(root) as st:
         # who wrote it: other sessions keep out of this file until it is committed
         record_edits(st, sid, inp, [rel], [] if ignored else [rel])
         warned = list(st.get("warned") or [])
+        late = plan_late(st, sid, inp, cfg, request)
     if ignored or (cfg.get("gates") or {}).get("edit") is False:
+        if late:
+            print(json.dumps(with_context({}, late)))
         return 0  # the Stop gate still sees the file
 
     deadline = time.time() + EDIT_BUDGET
@@ -1536,10 +1602,10 @@ def cmd_check_edit(inp):
         if status == "red":
             with updating_state(root) as st:
                 bump(st, "edit_red", root, rel)
-            print(json.dumps({
+            print(json.dumps(with_context({
                 "decision": "block",
                 "reason": "sensei check failed for %s (%s):\n%s" % (rel, cmd, tail(out)),
-            }))
+            }, late)))
             return 0
         if status == "env" and cmd not in warned + new_warned:
             new_warned.append(cmd)
@@ -1560,6 +1626,7 @@ def cmd_check_edit(inp):
                 "additionalContext": "sensei consistency (%s): use the product's tokens and components "
                                      "instead:\n%s" % (rel, "\n".join("- " + i for i in issues[:5])),
             }
+    msg = with_context(msg, late)
     if msg:
         print(json.dumps(msg))
     return 0
@@ -2410,13 +2477,16 @@ def cmd_post_bash(inp):
                 (crossed if rel in held else changed).append(rel)
         except OSError:
             continue  # deleted: nothing left to verify or to hold
+    late = ""
     if changed or crossed:
         ignore = cfg.get("ignore", DEFAULT_IGNORE)
+        request = last_request(inp.get("transcript_path")) if sid else None
         with updating_state(root) as st2:
             record_edits(st2, sid, inp, changed, [rel for rel in changed + crossed if not matches(rel, ignore)])
+            late = plan_late(st2, sid, inp, cfg, request)
     if crossed:
         rec = sessions.get(held[crossed[0]]) or {}
-        print(json.dumps({
+        print(json.dumps(with_context({
             "decision": "block",
             "reason": "sensei: this command changed %s, which also holds another Claude session's uncommitted "
                       "work ('%s'). The two pieces of work are now mixed in it. Do not undo that with git "
@@ -2424,7 +2494,9 @@ def cmd_post_bash(inp):
                       "what you changed there, and leave the file alone from now on."
                       % (", ".join(crossed), session_label(rec) or "session " + held[crossed[0]][:8]),
             "systemMessage": "🥋 sensei ⚠️ a command changed another session's file: " + ", ".join(crossed),
-        }, ensure_ascii=False))
+        }, late), ensure_ascii=False))
+    elif late:
+        print(json.dumps(with_context({}, late)))
     return 0
 
 

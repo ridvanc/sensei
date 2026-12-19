@@ -243,6 +243,50 @@ class BashGuard(unittest.TestCase):
         self.assertIn("'/sensei:do add the invoice export'", r.try_edit(B, "src/invoice.py"))  # still A's
 
 
+class PlanLate(unittest.TestCase):
+    def note(self, out):
+        if not out.strip():
+            return ""
+        msg = json.loads(out)
+        return msg.get("reason") or (msg.get("hookSpecificOutput") or {}).get("additionalContext", "")
+
+    def say(self, r, sid, *lines):
+        with open(os.path.join(r.root, ".home", "%s.jsonl" % sid), "a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(line) + "\n")
+
+    def tool(self, name):
+        return {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "toolu_x", "name": name, "input": {}}]}}
+
+    def test_once_per_request_when_the_list_was_not_touched(self):
+        r = two_sessions()
+        self.assertIn("task list was not touched", self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]))
+        self.assertEqual(self.note(r.edit_as(B, "src/b.py", "b = 1\n")[1]), "")  # once per request
+        self.say(r, B, {"type": "user", "uuid": "u2", "message": {"role": "user", "content": "now the export"}})
+        self.assertIn("task list", self.note(r.edit_as(B, "src/c.py", "c = 1\n")[1]))  # a new request
+
+    def test_a_kept_plan_gets_no_note(self):
+        for name in ("TaskCreate", "TodoWrite", "mcp__ccd_turn__update_plan"):
+            r = two_sessions()
+            self.say(r, B, self.tool(name), {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_x", "content": "ok"}]}})
+            self.assertEqual(self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]), "", name)
+
+    def test_shell_changes_get_it_too(self):
+        r = two_sessions()
+        out = r.bash_as(B, "toolu_p", lambda: r.write("src/gen.py", "x = 1\n"))[1]
+        self.assertIn("task list was not touched", self.note(out))
+
+    def test_off_for_subagents_and_when_turned_off(self):
+        r = two_sessions({**GREEN, "gates": {"plan": False}})
+        self.assertEqual(self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]), "")
+        r = two_sessions()
+        path = r.write("src/a.py", "a = 1\n")
+        out = r.hook("check-edit", r.payload(B, agent_id="agent_1", tool_name="Edit", tool_input={"file_path": path}))[1]
+        self.assertEqual(self.note(out), "")
+
+
 class PlanNudge(unittest.TestCase):
     def nudge(self, r, prompt):
         out = r.hook("prompt", {"session_id": A, "prompt": prompt})[1]
