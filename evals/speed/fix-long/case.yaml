@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: speed-fix-long
+description: A bug whose symptom and cause are in different files takes fix's long path. Fails when that path grows ceremony (task list, many reads, waiting for the user) or edits code before the test.
+tags: [speed]
+runs: 1
+execution:
+  max_turns: 22
+  timeout_seconds: 420
+  allowed_tools: [Read, Glob, Grep, Skill, Edit, Write, TaskCreate, TodoWrite]
+  prompt: "/sensei:do on my branch the invoice page shows a total of 1,25 € for an invoice whose lines add up to 125 €"
+context:
+  scaffold_script: scaffold.sh
