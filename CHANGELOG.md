@@ -1,12 +1,17 @@
 # Changelog
 
+**0.14.1**: evals with turns and time; CI green again.
+- `scripts/eval.py` runs the eval suite and keeps scores, turns and seconds per case in `evals/RESULTS.md`. New `speed` cases fail when a typo or a one-line bug fix starts taking more turns, reads or a task list. Development only: the skills never call it.
+- `detect` no longer suggests per-file checks or lint; `ship` checks `.sensei/review.md` itself; `do` and `pr.md` no longer read the removed status script or task cards.
+- `do` says that fix's reproduction run is the one test run allowed while building.
+- CI: Python 3.8 runs on ubuntu-24.04, since `ubuntu-latest` (26.04) has no 3.8.
+
 **0.14.0**: the code and the docs match the hook-free sensei.
 - Hook code removed: `hooks.json` has been empty since 0.13.0, so the hook entry points of `gate.py`, their tests, the desktop status bar (`hooks/bar.ts`), the `verifier` and `critic` agents, `context_replay.py` and the state spec template were never used. `gate.py` keeps `detect`, `map`, `taste`, `patterns` and `learn-from`.
 - No `Sensei-Verified` trailer: `/sensei:setup cleanup` (`gate.py cleanup`) takes the `# sensei-gate` blocks out of a repo's git hooks, so commits no longer get the trailer, and takes sensei's status line out of `~/.claude/settings.json`, putting back a line you had before. `/sensei:do` with no words points older installs at it.
 - `/sensei:setup` asks for the build and test-files commands only; status is plain git and file checks.
 - `do` and `ship` read `## Extends` and the main worktree's `.sensei/` themselves.
 - README rewritten for what sensei does today; release notes moved here.
-- `scripts/eval.py` runs the eval suite and keeps scores, turns and seconds per case in `evals/RESULTS.md`. New `speed` cases fail when a typo or a one-line bug fix starts taking more turns, reads or a task list. Development only: the skills never call it.
 
 **0.13.6**: one throwaway render; if it fails on fake data it is dropped and the close says the screen was not seen, and `ship` does not retry.
 

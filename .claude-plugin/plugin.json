@@ -1,6 +1,6 @@
 {
   "name": "sensei",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "A senior-peer workflow for Claude Code: three commands (setup, do, ship), a fix flow that starts from a failing test, a screen pipeline that looks at the real screen, and team rules and patterns shared through .sensei/. No hooks.",
   "author": {
     "name": "ridvanc"
