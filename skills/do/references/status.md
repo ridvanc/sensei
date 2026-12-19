@@ -47,7 +47,7 @@ Exactly one, the first that applies, with the reason in one line:
 2. `config_problems`: fix `.sensei/config.json` first; a value that does not fit is ignored, a file that does not parse turns every gate off.
 2b. No profile: `/sensei:setup` (it starts with the profile).
 3. Unverified files or uncommitted work: `/sensei:ship`. With `other_sessions`, also suggest a worktree for the next separate task (`claude -w <name>`).
-4. Ungated or skipped commits are over a third of the last 30 days: say so; suggest installing the git hooks (`GATE install-git-hooks`) or asking why skips happen.
+4. Ungated or skipped commits are over a third of the last 30 days: say so; ask why skips happen.
 4b. `flaky_30d` is 2 or more: the fast test is flaky; suggest `/sensei:do fix the flaky test` before more work, since a flaky gate teaches everyone to skip it. `test_leftovers`: suggest adding them to `.gitignore`.
 5. No audit, or an audit older than 30 days: `/sensei:do audit this repo`.
 5b. `project_map` is `missing`: `/sensei:setup map` (~1 min); `stale`: fix the lines `GATE map --check` lists.

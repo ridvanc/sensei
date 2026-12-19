@@ -20,6 +20,10 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.13.1**: no git hooks, no wide test run.
+- `/sensei:setup` installs no git hooks, and removes the sensei blocks an older version left: commits run no Python.
+- `do` and `ship` never run `test_fast` or the full suite: typecheck and the work's own test files only. CI owns the wide run.
+
 **0.13.0**: lean. Do the work, look at the screen, suggest, done.
 - No hooks and no Python while working: `do` and `ship` read the profile, `team.md`, config and project map themselves, once. No Python status line. Only `/sensei:setup` still runs its script.
 - `do` and `ship` run no helper scripts: git, the editor and the project's own commands only.

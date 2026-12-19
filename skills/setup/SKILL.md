@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set sensei up for this repo once - developer profile, repo commands, gates, git hooks, quick checkup and audit.
+description: Set sensei up for this repo once - developer profile, repo commands, quick checkup and audit.
 disable-model-invocation: true
 argument-hint: "[profile | gates | audit]"
 ---
@@ -47,9 +47,7 @@ Run the fast test once now and time it. If it is red **before** any change, stop
 
 ## 4. Git hooks
 
-Run `GATE install-git-hooks`. It adds the same commit gate and the `Sensei-Verified` trailer to commits made outside Claude.
-
-If it reports existing hooks (exit 3, for example husky or lefthook), show which ones and ask before running `GATE install-git-hooks --append`. If the hooks directory is committed (`core.hooksPath` inside the repo), say that appending changes a file the team shares.
+Install none. If the repo's hooks hold a `# sensei-gate start` block from an older sensei, run `GATE install-git-hooks --remove`: it takes the sensei blocks out and keeps the rest.
 
 ## 5. Quick checkup
 
@@ -86,7 +84,6 @@ In a code block:
 ⏱️ Fast test   <command> (<duration>)
 🧭 Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
 🔍 Checks      <globs>, or none
-🪝 Git hooks   installed | appended | skipped
 📟 Status line installed | after yours | skipped
 🔇 Focus view  on | skipped
 👉 Next        /sensei:do <your next task>

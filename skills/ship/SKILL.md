@@ -7,7 +7,7 @@ argument-hint: "[base branch, commit or PR number]"
 
 # Ship
 
-Take the work from "done in the editor" to "committed". Talk to the user in their language. Budget: about three minutes. No verifier, no full suite (CI owns it), no helper scripts: git and the project's own commands only.
+Take the work from "done in the editor" to "committed". Talk to the user in their language. Budget: about a minute. No verifier, no full suite (CI owns it), no helper scripts: git and the project's own commands only.
 
 Never push, open a PR or post anything without the user's yes in this conversation.
 
@@ -35,7 +35,7 @@ A clear defect: fix it. Everything else: up to three one-line suggestions in the
 
 ## 3. Check
 
-One shell call, after the review fixes: the typecheck (`commands.build`) and the fast tests (`commands.test_fast`) chained with `&&`. Skip a command this conversation already ran green on the same files with no edit since. The full suite (`commands.test`) only when the user asks.
+One shell call, after the review fixes: the typecheck (`commands.build`) and this work's test files (`commands.test_files`, or the test runner with those files) chained with `&&`. Skip a command this conversation already ran green on the same files with no edit since. Never `commands.test_fast` or the full suite (`commands.test`) unless the user asks: CI owns the wide run.
 
 Red: a test in a file this work does not touch and that does not import a changed file is not this work's failure; tell the user, do not debug it. A red in this work's files: fix it, then rerun only those test files (`commands.test_files`). Do not commit on red.
 

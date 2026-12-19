@@ -22,6 +22,10 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.13.1**: git hook yok, geniş test koşusu yok.
+- `/sensei:setup` git hook kurmaz, eski sürümün bıraktığı sensei bloklarını siler: commit'te Python koşmaz.
+- `do` ve `ship` `test_fast` ya da tam suite koşmaz: sadece typecheck ve işin kendi test dosyaları. Geniş koşu CI'da.
+
 **0.13.0**: sade. İşi yap, ekrana bak, öneri ver, bitti.
 - Çalışırken hook ve Python yok: `do` ve `ship` profili, `team.md`'yi, config'i ve proje haritasını kendileri bir kez okur. Python durum çubuğu yok. Sadece `/sensei:setup` script'ini koşmaya devam eder.
 - `do` ve `ship` yardımcı script koşmaz: sadece git, editör ve projenin kendi komutları.

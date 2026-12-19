@@ -75,7 +75,7 @@ Then read the chosen flow's file and follow it. For **fix** the order holds even
 
 Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.
 
-Checks are batched, in every flow. Every test or typecheck run pays the tool's start-up (tens of seconds in a large repo), so while building, run nothing; when the code is written, run the work's test files and any throwaway render in one test command, then the typecheck once. A fix after that reruns only what failed.
+Checks are batched, in every flow. Every test or typecheck run pays the tool's start-up (tens of seconds in a large repo), so while building, run nothing; when the code is written, run the work's test files and any throwaway render in one test command, then the typecheck once. A fix after that reruns only what failed. Never run `commands.test_fast` or the full suite here: CI owns the wide run.
 
 ## 5b. Rule
 
