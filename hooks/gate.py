@@ -5,10 +5,12 @@ One script, many entry points:
 
   Claude Code hooks (JSON on stdin):
     session-start   SessionStart: profile summary, quality bar, active task card
-    check-edit      PostToolUse Edit|Write|MultiEdit: fast per-file check
+    check-edit      PostToolUse Edit|Write|MultiEdit|NotebookEdit: fast per-file check
     stop            Stop: run the fast tests if files changed since the last green run
     subagent-stop   SubagentStop: the same for a subagent, often in its own worktree
     pre-bash        PreToolUse Bash: commit gate when the command is `git commit`
+    pre-edit        PreToolUse Edit|Write|MultiEdit|NotebookEdit: keep out of another session's files
+    session-end     SessionEnd: the session's files are free again
 
   git hooks (installed by /sensei:setup):
     git-pre-commit
@@ -34,6 +36,9 @@ One script, many entry points:
     rule "<rule>"       add a team rule to .sensei/team.md (--by <name>, --file <team.md>)
     origin <file>:<line>[-<line>]  the commits that wrote these lines, and whether a gate saw them
     defect "<symptom>" (--at <file>:<line> | --introduced <sha>)  record an escaped bug in defects.md
+    mine                this session's uncommitted files, other sessions' files, and files no edit explains
+    claim <file>... | --all  take files over from another session (only on the user's word)
+    statusline          Claude Code status line (stdin: its JSON); --install / --remove in ~/.claude/settings.json
 
 Gates are off unless the repo has .sensei/config.json. Green is silent.
 Python 3.8+, standard library only.
@@ -120,7 +125,7 @@ def in_linked_worktree(root):
 
 CONFIG_KEYS = ("commands", "checks", "shared_paths", "review_threshold_lines", "ignore", "allow_debug",
                "token_paths", "timeouts", "gates", "retro", "publish", "consistency", "$schema")
-GATE_NAMES = ("edit", "stop", "agent", "commit")
+GATE_NAMES = ("edit", "stop", "agent", "commit", "sessions")
 CHOICES = {"retro": ("on", "off"), "consistency": ("off", "warn", "block")}
 
 
@@ -551,9 +556,9 @@ def timeout_for(cfg, key, default):
     return int((cfg.get("timeouts") or {}).get(key, default))
 
 
-def new_tests(root, st):
+def new_tests(root, touched):
     out = []
-    for rel in st.get("touched") or []:
+    for rel in touched or []:
         if TEST_PATH.search(rel) and os.path.isfile(os.path.join(root, rel)):
             out.append(rel)
     return out
@@ -570,10 +575,32 @@ def test_files_command(spec, root, files):
     return {"run": cmd, "cwd": sub} if sub else cmd
 
 
-def timed_run(root, spec, timeout):
+def timed_run(root, spec, timeout, label="tests"):
     t0 = time.time()
-    status, out = run(root, spec, timeout)
+    mark_running(root, label, t0)
+    try:
+        status, out = run(root, spec, timeout)
+    finally:
+        mark_running(root, None)
     return status, out, time.time() - t0
+
+
+def mark_running(root, label, since=0):
+    """What a gate is running right now, for the status line. One entry per process."""
+    try:
+        with updating_state(root) as st:
+            running = st.get("running") if isinstance(st.get("running"), dict) else {}
+            running = {k: v for k, v in running.items() if pid_alive(k)}
+            if label:
+                running[str(os.getpid())] = {"what": label, "since": int(since)}
+            else:
+                running.pop(str(os.getpid()), None)
+            if running:
+                st["running"] = running
+            else:
+                st.pop("running", None)
+    except Exception:  # the status line must never break a gate
+        pass
 
 
 def note_run(st, root, key, tree, status, secs, out=""):
@@ -605,13 +632,19 @@ def record_green(root, key, tree, secs, scope, rec):
         if post["changed"]:
             rec["changed_by_run"] = post["changed"][:10]
         st[scope] = rec
+        sessions = [r for r in (st.get("sessions") or {}).values() if isinstance(r, dict)]
         if scope == "green":
             remember_files(st, "green_files", diff, ",".join(rec.get("what") or []))
             if post["stable"]:
-                st["touched"] = []  # else a file changed while the tests ran: the next Stop runs again
+                # The tree holds every session's changes: all of them are verified now.
+                # Else a file changed while the tests ran, and the next Stop runs again.
+                st["touched"] = []
+                for bucket in sessions:
+                    bucket.pop("touched", None)
             st.pop("unverified", None)
-        st.pop("accepted_red", None)
-        st.pop("expected_red", None)
+        for bucket in [st] + sessions:
+            bucket.pop("accepted_red", None)
+            bucket.pop("expected_red", None)
 
 
 def record_not_green(root, key, tree, status, secs, out):
@@ -621,7 +654,7 @@ def record_not_green(root, key, tree, status, secs, out):
             st["unverified"] = {"tree": tree, "ts": int(time.time()), "reason": tail(out, 3)}
 
 
-def verify_new_tests(root, cfg, spec, files):
+def verify_new_tests(root, cfg, spec, files, info=None):
     """With commands.test_files: run only the test files written or changed in this work."""
     if not files:
         return "none", ""
@@ -629,7 +662,10 @@ def verify_new_tests(root, cfg, spec, files):
     st = load_state(root)
     if is_green(st, tree) or (tree and tree in green_trees(st.get("tests_green"))):
         return "green", ""
-    status, out, secs = timed_run(root, test_files_command(spec, root, files), timeout_for(cfg, "test_fast", 600))
+    status, out, secs = timed_run(root, test_files_command(spec, root, files), timeout_for(cfg, "test_fast", 600),
+                                  "test_files")
+    if info is not None:
+        info.update(ran=True, secs=secs)
     if status == "green":
         record_green(root, "test_files", tree, secs, "tests_green", {"files": files})
     else:
@@ -637,22 +673,252 @@ def verify_new_tests(root, cfg, spec, files):
     return status, tail(out)
 
 
-def verify(root, cfg):
+def verify(root, cfg, info=None):
     """Run the fast test unless the current tree is already green.
-    Returns (status, detail); status green|red|env|none."""
+    Returns (status, detail); status green|red|env|none. `info` learns whether it ran, and how long."""
     key, spec = fast_test(cfg)
     if not spec:
         return "none", ""
     tree = fingerprint(root)
     if is_green(load_state(root), tree):
         return "green", ""
-    status, out, secs = timed_run(root, spec, timeout_for(cfg, "test_fast", 600))
+    status, out, secs = timed_run(root, spec, timeout_for(cfg, "test_fast", 600), key)
+    if info is not None:
+        info.update(ran=True, secs=secs)
     if status == "green":
         what = ["build", "test"] if key != "build" else ["build"]
         record_green(root, key, tree, secs, "green", {"what": what, "by": [key]})
     else:
         record_not_green(root, key, tree, status, secs, out)
     return status, tail(out)
+
+
+# ---------------------------------------------------------------- parallel sessions
+#
+# Several Claude sessions can work in one checkout. Each edit is recorded with the session that
+# made it, so that no session edits, is blocked by, or commits another session's uncommitted work
+# by accident. A person at their own terminal has no session id: nothing changes for them.
+
+SESSION_IDLE_HOURS = 12  # no hook event for this long: the session no longer holds its files
+SESSION_KEEP = 20        # session records kept per checkout
+SESSION_FILES_MAX = 1000
+
+
+def current_session(inp=None):
+    """The Claude session behind this call: a hook's session_id (pass the hook input), or
+    CLAUDE_CODE_SESSION_ID in a command Claude runs, git hooks included. Empty for a person's
+    own terminal, and for a client that sends no session id."""
+    sid = inp.get("session_id") if isinstance(inp, dict) else os.environ.get("CLAUDE_CODE_SESSION_ID")
+    return re.sub(r"[^\w.-]", "", str(sid or ""))[:64]
+
+
+def pid_alive(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return True
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return k.GetLastError() == 5  # access denied: the process exists
+            code = ctypes.c_ulong()
+            ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+            k.CloseHandle(h)
+            return not ok or code.value == 259  # STILL_ACTIVE
+        except Exception:
+            return True
+    try:
+        os.kill(pid, 0)  # signal 0 only asks if it exists (never on Windows: there 0 is Ctrl+C)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def session_alive(rec, now=None):
+    if not isinstance(rec, dict) or rec.get("ended"):
+        return False
+    if rec.get("pid") and not pid_alive(rec["pid"]):
+        return False
+    return (now or time.time()) - rec.get("seen", 0) < SESSION_IDLE_HOURS * 3600
+
+
+def session_rec(st, sid, inp=None):
+    """This session's record, created on first use; every call counts as a sign of life."""
+    sessions = st.get("sessions")
+    if not isinstance(sessions, dict):
+        sessions = st["sessions"] = {}
+    rec = sessions.get(sid)
+    if not isinstance(rec, dict):
+        rec = sessions[sid] = {}
+    rec["seen"] = int(time.time())
+    rec.pop("ended", None)
+    pid = os.environ.get("CLAUDE_PID", "")
+    if pid.isdigit() and pid_alive(pid):
+        rec["pid"] = int(pid)
+    if (inp or {}).get("transcript_path"):
+        rec["transcript"] = inp["transcript_path"]
+    if len(sessions) > SESSION_KEEP:
+        for old in sorted(sessions, key=lambda k: (sessions[k] or {}).get("seen", 0)):
+            if len(sessions) <= SESSION_KEEP:
+                break
+            if old != sid:
+                del sessions[old]
+    return rec
+
+
+def turn_state(st, sid, inp=None):
+    """Where a turn's gate state lives (blocks, accepted and expected red, touched files):
+    in the session's own record, or at the top for a caller without a session id."""
+    return session_rec(st, sid, inp) if sid else st
+
+
+def file_owners(st, now=None, me=""):
+    """Repo-relative path -> id of the live session that edited it last. `me`, the session
+    asking, is live whatever its record says: it is the one calling."""
+    now = now or time.time()
+    best = {}
+    for sid, rec in (st.get("sessions") or {}).items():
+        if not isinstance(rec, dict) or (sid != me and not session_alive(rec, now)):
+            continue
+        for rel, ts in (rec.get("files") or {}).items():
+            if rel not in best or ts > best[rel][1]:
+                best[rel] = (sid, ts)
+    return {rel: v[0] for rel, v in best.items()}
+
+
+def dirty_paths(root, paths=None):
+    """Paths with uncommitted changes (modified, staged, deleted, renamed, untracked), from the
+    repo root. Ignored files are never dirty."""
+    out = git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", *(paths or []))
+    found, parts, i = set(), out.split("\0"), 0
+    while i < len(parts):
+        entry = parts[i]
+        if len(entry) > 3:
+            found.add(entry[3:])
+            if entry[0] in "RC":  # a rename or copy: the old path follows
+                i += 1
+                if i < len(parts) and parts[i]:
+                    found.add(parts[i])
+        i += 1
+    return found
+
+
+def held(rel):
+    """Files a session holds even though git does not show them: task cards are ignored by git."""
+    return rel.startswith(".sensei/now/")
+
+
+def others_work(root, st, sid, now=None):
+    """Uncommitted files of other live sessions in this checkout: {session id: [paths]}."""
+    foreign = {rel: s for rel, s in file_owners(st, now, sid).items() if s != sid}
+    if not foreign:
+        return {}
+    dirty = dirty_paths(root)
+    out = {}
+    for rel, s in sorted(foreign.items()):
+        if rel in dirty or (held(rel) and os.path.isfile(os.path.join(root, rel))):
+            out.setdefault(s, []).append(rel)
+    return out
+
+
+def session_label(rec):
+    """How a person tells sessions apart: the session's first request, from its transcript."""
+    if not isinstance(rec, dict):
+        return ""
+    if rec.get("label"):
+        return rec["label"]
+    try:
+        with open(rec.get("transcript") or "", encoding="utf-8", errors="replace") as f:
+            for n, line in enumerate(f):
+                if n > 400:
+                    break
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get("type") != "user" or d.get("isMeta") or d.get("isSidechain"):
+                    continue
+                c = (d.get("message") or {}).get("content")
+                if isinstance(c, list):
+                    c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+                if not isinstance(c, str) or not c.strip():
+                    continue
+                cmd = re.search(r"<command-name>\s*(.*?)\s*</command-name>", c, re.S)
+                if cmd:
+                    args = re.search(r"<command-args>\s*(.*?)\s*</command-args>", c, re.S)
+                    c = "%s %s" % (cmd.group(1), args.group(1) if args else "")
+                elif c.lstrip().startswith(("<", "Caveat:")):
+                    continue
+                return clip(re.sub(r"\s+", " ", c).strip(), 60)
+    except OSError:
+        pass
+    return ""
+
+
+def describe_others(st, others, limit=3):
+    """'fix the login redirect' (2 files: src/auth.ts, src/login.tsx); ..."""
+    parts = []
+    for sid, files in list(others.items())[:limit]:
+        rec = (st.get("sessions") or {}).get(sid) or {}
+        name = session_label(rec) or "session " + sid[:8]
+        shown = ", ".join(files[:3]) + (", +%d" % (len(files) - 3) if len(files) > 3 else "")
+        parts.append("'%s' (%d file%s: %s)" % (name, len(files), "" if len(files) == 1 else "s", shown))
+    return "; ".join(parts)
+
+
+def task_card(root, st=None, sid=""):
+    """This session's task card: the branch's card, unless another live session wrote that one;
+    then a card of its own next to it. Returns (path, branch)."""
+    path, branch = branch_card(root)
+    if not sid:
+        return path, branch
+    own = path[:-3] + "@" + sid[:8] + ".md"
+    if os.path.isfile(own):
+        return own, branch
+    st = load_state(root) if st is None else st
+    owner = file_owners(st, me=sid).get(os.path.relpath(path, root).replace(os.sep, "/"))
+    return (own if owner and owner != sid else path), branch
+
+
+def adopt_cleared(root, st, sid, now=None):
+    """/clear starts a new conversation in the same Claude process, and it carries on the same
+    work: the files, unverified edits and task card of the conversation it cleared become its
+    own. A process runs one conversation at a time, so the same pid names that conversation."""
+    now = now or time.time()
+    sessions = st.get("sessions") or {}
+    me = sessions.get(sid)
+    if not isinstance(me, dict) or not me.get("pid"):
+        return
+    card = branch_card(root)[0]
+    for old, rec in list(sessions.items()):
+        if old == sid or not isinstance(rec, dict) or rec.get("pid") != me["pid"]:
+            continue
+        if rec.get("ended") and (rec.get("end_reason") != "clear" or now - rec["ended"] > 600):
+            continue
+        files = me.setdefault("files", {})
+        for rel, ts in (rec.get("files") or {}).items():
+            files[rel] = max(ts, files.get(rel, 0))
+        touched = list(me.get("touched") or [])
+        touched += [t for t in rec.get("touched") or [] if t not in touched]
+        if touched:
+            me["touched"] = touched
+        old_card, new_card = card[:-3] + "@" + old[:8] + ".md", card[:-3] + "@" + sid[:8] + ".md"
+        if os.path.isfile(old_card) and not os.path.exists(new_card):
+            try:
+                os.replace(old_card, new_card)
+                rel = os.path.relpath(old_card, root).replace(os.sep, "/")
+                if rel in files:
+                    files[os.path.relpath(new_card, root).replace(os.sep, "/")] = files.pop(rel)
+            except OSError:
+                pass
+        del sessions[old]
 
 
 # ---------------------------------------------------------------- session-start
@@ -898,7 +1164,7 @@ def cmd_run(args):
         print("%s: green already for this tree" % key)
         return 0
     print("$ %s" % command_spec(spec)[0], flush=True)
-    status, out, secs = timed_run(root, spec, timeout_for(cfg, key, 1800))
+    status, out, secs = timed_run(root, spec, timeout_for(cfg, key, 1800), key)
     print(tail(out, 40))
     if key in ("test", "test_fast"):
         if status == "green":
@@ -965,6 +1231,11 @@ def _opt(args, name):
     return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 
 
+PLAN_FIRST = ("[sensei] Work with more than one step: put the plan in your task list first, one short "
+              "item per step, start at once without waiting, and keep the list current so the user "
+              "sees where the work stands.")
+
+
 def cmd_session_start(inp):
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
     root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
@@ -975,6 +1246,8 @@ def cmd_session_start(inp):
     if summary:
         out.append("[sensei] Developer (senior peer; never explain basics):")
         out.extend(summary)
+    if summary or cfg:
+        out.append(PLAN_FIRST)
 
     if root:
         note = config_note(root)
@@ -990,6 +1263,7 @@ def cmd_session_start(inp):
             out.append("[sensei] %s not in git: teammates and fresh clones do not get them. "
                        "Mention once if the user works with others." % ", ".join(unshared))
 
+    banner = ""
     if cfg:
         out.append(
             "[sensei] Gates are on in this repo: edits get a fast check, a turn with changes ends "
@@ -1006,8 +1280,13 @@ def cmd_session_start(inp):
             out.append("[sensei] %d UX patterns from the team's best screens (.sensei/taste.md). "
                        "Before building or changing a screen, run `gate.py taste` and apply every "
                        "pattern whose 'When' fits." % len(patterns))
-        if inp.get("transcript_path") or inp.get("source") in ("startup", "clear", "compact"):
+        sid = current_session(inp)
+        if sid or inp.get("transcript_path") or inp.get("source") in ("startup", "clear", "compact"):
             with updating_state(root) as st:
+                if sid:
+                    session_rec(st, sid, inp)
+                    if inp.get("source") == "clear":
+                        adopt_cleared(root, st, sid)
                 if inp.get("transcript_path"):
                     st["transcript"] = inp["transcript_path"]
                 if inp.get("source") != "resume":
@@ -1017,12 +1296,23 @@ def cmd_session_start(inp):
                 slow = slow_test_note(cfg, st)
             if slow:
                 out.append(slow)
-        card, branch = branch_card(root)
+        st = load_state(root)
+        others = others_work(root, st, sid)
+        if others:
+            out.append(
+                "[sensei] Another Claude session is working in this checkout: %s. sensei keeps its "
+                "files out of your edits and commits. If the user's task is separate from that work, "
+                "suggest a worktree before editing (EnterWorktree, or `claude -w <name>`): its own "
+                "tests and commits." % describe_others(st, others))
+        card, branch = task_card(root, st, sid)
+        intent = ""
         if os.path.isfile(card):
             with open(card, encoding="utf-8") as f:
                 body = [l for l in f.read().splitlines() if l.strip() and not l.startswith("#")]
-            out.append("Active task card (.sensei/now/, branch %s):" % branch)
+            out.append("Active task card (%s, branch %s):" % (os.path.relpath(card, root).replace(os.sep, "/"), branch))
             out.extend(body[:6])
+            intent = next((l.split(":", 1)[1].strip() for l in body if l.lower().startswith("intent:")), "")
+        banner = status_banner(st, sid, intent, len(others))
         chk = map_check(root)
         if chk["map"] != "missing":
             out.append(
@@ -1040,8 +1330,55 @@ def cmd_session_start(inp):
         if hooks_note:
             out.append(hooks_note)
 
-    if out:
+    if banner:  # for the person: a glance at the gates, no model tokens
+        print(json.dumps({"systemMessage": banner, "hookSpecificOutput": {
+            "hookEventName": "SessionStart", "additionalContext": clip("\n".join(out), CONTEXT_CHARS)}},
+            ensure_ascii=False))
+    elif out:
         print(clip("\n".join(out), CONTEXT_CHARS))
+    return 0
+
+
+def ago(ts):
+    secs = max(0, int(time.time() - ts))
+    if secs < 90:
+        return "just now"
+    if secs < 5400:
+        return "%dm ago" % (secs // 60)
+    if secs < 129600:
+        return "%dh ago" % (secs // 3600)
+    return "%dd ago" % (secs // 86400)
+
+
+def status_banner(st, sid, intent="", others=0):
+    """One line for the person: gates, last verification, task, other sessions."""
+    parts = ["🥋 sensei", "🛡️ gates on"]
+    green = st.get("green") or {}
+    pending = turn_touched(st, sid)
+    if st.get("unverified"):
+        parts.append("⚠️ unverified: %s" % clip(st["unverified"].get("reason") or "", 40))
+    elif pending:
+        parts.append("✏️ %d file%s to verify" % (len(pending), "" if len(pending) == 1 else "s"))
+    elif green.get("ts"):
+        parts.append("✅ verified %s" % ago(green["ts"]))
+    if intent:
+        parts.append("📋 " + clip(intent, 48))
+    if others:
+        parts.append("👥 %d other session%s here" % (others, "" if others == 1 else "s"))
+    return " · ".join(parts)
+
+
+def cmd_session_end(inp):
+    """SessionEnd: the session's files are free again; its work stays in the tree."""
+    sid = current_session(inp)
+    root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
+    if not sid or not root or not os.path.isfile(os.path.join(root, ".sensei", "state", "gate.json")):
+        return 0
+    with updating_state(root) as st:
+        rec = (st.get("sessions") or {}).get(sid)
+        if isinstance(rec, dict):
+            rec["ended"] = int(time.time())
+            rec["end_reason"] = re.sub(r"[^\w-]", "", str(inp.get("reason") or ""))[:32]
     return 0
 
 
@@ -1081,6 +1418,51 @@ def check_config_edit(root):
     return 0
 
 
+def existing_dir(path):
+    d = os.path.dirname(os.path.abspath(path))
+    while d and not os.path.isdir(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return d
+
+
+def cmd_pre_edit(inp):
+    """PreToolUse Edit|Write|MultiEdit|NotebookEdit: a session does not edit another live
+    session's uncommitted file. That is how two pieces of work get mixed into one."""
+    sid = current_session(inp)
+    ti = inp.get("tool_input") or {}
+    path = ti.get("file_path") or ti.get("notebook_path") or ""
+    if not sid or not path or skipping():
+        return 0
+    path = os.path.join(inp.get("cwd") or os.getcwd(), path)
+    root = repo_root(existing_dir(path))
+    if not root or not os.path.isfile(config_path(root)):
+        return 0
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
+    if rel.startswith(".."):
+        return 0
+    rel = rel.replace(os.sep, "/")
+    cfg = load_config(root)
+    if not cfg or (cfg.get("gates") or {}).get("sessions") is False:
+        return 0
+    st = load_state(root)
+    owner = file_owners(st, me=sid).get(rel)
+    if not owner or owner == sid:
+        return 0
+    if not (held(rel) and os.path.isfile(os.path.join(root, rel))) and not dirty_paths(root, [rel]):
+        return 0  # committed or reverted since: nobody holds it
+    rec = st["sessions"][owner]
+    mins = max(0, int((time.time() - (rec.get("files") or {}).get(rel, rec.get("seen", 0))) // 60))
+    reason = ("sensei: %s has uncommitted changes from another Claude session in this checkout "
+              "('%s', last edit %d min ago). Editing it would mix the two pieces of work. Leave this "
+              "file to that session: do your part elsewhere, or tell the user what has to change in it. "
+              "Only if the user says to take the file over: `python3 \"%s\" claim %s`, then retry."
+              % (rel, session_label(rec) or "session " + owner[:8], mins, os.path.abspath(__file__),
+                 quote_arg(rel)))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                             "permissionDecisionReason": reason}}))
+    return 0
+
+
 def cmd_check_edit(inp):
     if skipping():
         return 0
@@ -1098,17 +1480,29 @@ def cmd_check_edit(inp):
     if rel == ".sensei/config.json":
         return check_config_edit(root)
     cfg = load_config(root)
-    if not cfg or (cfg.get("gates") or {}).get("edit") is False:
+    if not cfg:
         return 0
-    if matches(rel, cfg.get("ignore", DEFAULT_IGNORE)):
-        return 0
-
+    sid = current_session(inp)
+    ignored = matches(rel, cfg.get("ignore", DEFAULT_IGNORE))
     with updating_state(root) as st:
-        touched = st.setdefault("touched", [])
-        st.setdefault("task_start", int(time.time()))
-        if rel not in touched:
-            touched.append(rel)
+        buckets = [st]
+        if sid:  # who wrote it: other sessions keep out of this file until it is committed
+            rec = session_rec(st, sid, inp)
+            files = rec["files"] if isinstance(rec.get("files"), dict) else {}
+            files[rel] = int(time.time())
+            if len(files) > SESSION_FILES_MAX:
+                files = dict(sorted(files.items(), key=lambda kv: kv[1])[-SESSION_FILES_MAX:])
+            rec["files"] = files
+            buckets.append(rec)
+        if not ignored:
+            st.setdefault("task_start", int(time.time()))
+            for bucket in buckets:
+                touched = bucket.setdefault("touched", [])
+                if rel not in touched:
+                    touched.append(rel)
         warned = list(st.get("warned") or [])
+    if ignored or (cfg.get("gates") or {}).get("edit") is False:
+        return 0  # the Stop gate still sees the file
 
     deadline = time.time() + EDIT_BUDGET
     notes, new_warned = [], []
@@ -1132,7 +1526,7 @@ def cmd_check_edit(inp):
             return 0
         if status == "env" and cmd not in warned + new_warned:
             new_warned.append(cmd)
-            notes.append("sensei: the check `%s` could not run, so edits to %s are not checked: %s"
+            notes.append("🥋 sensei ⚠️ the check `%s` could not run, so edits to %s are not checked: %s"
                          % (cmd, ",".join(globs), tail(out, 2)))
     if new_warned:
         with updating_state(root) as st:
@@ -1200,6 +1594,16 @@ def red_signature(out):
     return hashlib.sha256(re.sub(r"\d+", "", out).encode()).hexdigest()[:12]
 
 
+def turn_touched(st, sid):
+    """Files changed in this session's turns since the last green run. Without a session id
+    (an older client), every change in the checkout counts, as before."""
+    sessions = st.get("sessions") or {}
+    if sid and sessions:
+        rec = sessions.get(sid)
+        return (rec.get("touched") or []) if isinstance(rec, dict) else []
+    return st.get("touched") or []
+
+
 def cmd_subagent_stop(inp):
     """A subagent (often in its own worktree) may not hand back red work."""
     return cmd_stop(inp, agent=True)
@@ -1211,49 +1615,77 @@ def cmd_stop(inp, agent=False):
     gate_key = "agent" if agent else "stop"
     if not cfg or skipping() or (cfg.get("gates") or {}).get(gate_key) is False:
         return 0
+    sid = current_session(inp)
     snapshot = load_state(root)
-    if not snapshot.get("touched"):
-        return 0
+    touched = turn_touched(snapshot, sid)
+    if not touched:
+        return 0  # nothing changed in this session's turns: other sessions verify their own
 
     # The tests run outside the state lock; their result is written under it, on a fresh read.
     files_spec = (cfg.get("commands") or {}).get("test_files")
+    info = {}
     if files_spec:
-        files = new_tests(root, snapshot)
-        status, detail = verify_new_tests(root, cfg, files_spec, files)
+        files = new_tests(root, touched)
+        status, detail = verify_new_tests(root, cfg, files_spec, files, info)
         shown = command_spec(test_files_command(files_spec, root, files))[0]
     else:
-        status, detail = verify(root, cfg)
+        status, detail = verify(root, cfg, info)
         shown = command_spec(fast_test(cfg)[1] or "")[0]
     tree = fingerprint(root) if status == "red" else ""
+    others = others_work(root, snapshot, sid) if status == "red" and sid else {}
     msg = None
     with updating_state(root) as st:
+        bucket = turn_state(st, sid, inp)
         if not inp.get("stop_hook_active"):
-            st["blocks"] = 0
+            bucket["blocks"] = 0
         if status == "red":
             sig = red_signature(detail)
-            if st.get("expected_red") and st["expected_red"] == tree:
+            if bucket.get("expected_red") and bucket["expected_red"] == tree:
                 msg = None  # a reproduction test, red on purpose (fix flow)
-            elif st.get("blocks", 0) >= MAX_BLOCKS or sig == st.get("accepted_red"):
+            elif bucket.get("blocks", 0) >= MAX_BLOCKS or sig == bucket.get("accepted_red"):
                 st["unverified"] = {"tree": tree, "ts": int(time.time()), "reason": "tests red"}
-                st["accepted_red"] = sig
+                bucket["accepted_red"] = sig
                 bump(st, "unverified", root, "tests red")
-                msg = {"systemMessage": "sensei: tests are still red; this change is unverified."}
+                msg = {"systemMessage": "🥋 sensei ⚠️ tests are still red: this change is unverified."}
             else:
-                st["blocks"] = st.get("blocks", 0) + 1
+                bucket["blocks"] = bucket.get("blocks", 0) + 1
                 bump(st, "agent_block" if agent else "stop_block", root, tail(detail, 3))
+                note = ""
+                if others:
+                    note = ("\nAnother Claude session is changing this checkout too: %s. If the failure "
+                            "comes from its files, do not edit them: %s, and stop."
+                            % (describe_others(st, others), "say so" if agent else "tell the user"))
                 msg = {
                     "decision": "block",
                     "reason": "sensei: `%s` is red after your changes. Fix the cause (do not weaken "
-                              "or skip tests), or %s why it cannot pass.\n%s"
+                              "or skip tests), or %s why it cannot pass.%s\n%s"
                               % (shown,
-                                 "say in your final report" if agent else "tell the user", detail),
+                                 "say in your final report" if agent else "tell the user", note, detail),
+                    "systemMessage": "🥋 sensei ❌ tests red: sent back to Claude to fix (try %d of %d)"
+                                     % (bucket["blocks"], MAX_BLOCKS),
                 }
         elif status == "env":
             bump(st, "unverified", root, "environment: " + tail(detail, 2))
-            msg = {"systemMessage": "sensei: could not verify (environment): " + clip(detail, 300)}
+            msg = {"systemMessage": "🥋 sensei ⚠️ could not verify (environment): " + clip(detail, 300)}
+        elif status == "green" and not info.get("ran") and not files_spec:
+            if is_green(st, fingerprint(root)):  # back to a tree that passed: nothing to verify
+                st["touched"] = []
+                for rec in (st.get("sessions") or {}).values():
+                    if isinstance(rec, dict):
+                        rec.pop("touched", None)
+        elif status == "green" and info.get("ran") and not agent:
+            n = len(touched)
+            msg = {"systemMessage": "🥋 sensei ✅ %s green in %s · %d file%s verified"
+                                    % ("new tests" if files_spec else "fast tests", duration(info["secs"]),
+                                       n, "" if n == 1 else "s")}
     if msg:
-        print(json.dumps(msg))
+        print(json.dumps(msg, ensure_ascii=False))
     return 0
+
+
+def duration(secs):
+    secs = int(round(secs))
+    return "%ds" % secs if secs < 60 else "%dm%02ds" % (secs // 60, secs % 60)
 
 
 # ---------------------------------------------------------------- commit gate
@@ -1544,25 +1976,51 @@ def prune_reviews(d):
             pass
 
 
-def commit_problems(root, cfg, all_tracked=False):
+def commit_problems(root, cfg, all_tracked=False, sid=""):
     diff = staged_diff(root, all_tracked)
     if not diff.strip():
         return []
     problems = scan(diff, cfg)
 
+    st = load_state(root)
+    staged = {f["path"] for f in parse_diff(diff)}
+    others = others_work(root, st, sid) if (cfg.get("gates") or {}).get("sessions") is not False else {}
+    foreign = {k: [p for p in v if p in staged] for k, v in others.items()}
+    foreign = {k: v for k, v in foreign.items() if v}
+    if sid and foreign:
+        names = sorted({p for v in foreign.values() for p in v})
+        problems.append(
+            "another session's work is staged: %s. Commit only this session's files: unstage those "
+            "(`git restore --staged -- %s`) and commit without `-a`; `python3 \"%s\" mine` lists yours"
+            % (describe_others(st, foreign), " ".join(quote_arg(p) for p in names[:10]),
+               os.path.abspath(__file__)))
+    rest = {k: [p for p in v if p not in staged] for k, v in others.items()}
+    rest = {k: v for k, v in rest.items() if v}
+
     linked = in_linked_worktree(root)
     carried_what = carried(root, "green_files", diff) if linked else None
+    if carried_what is None and rest and not is_green(st, fingerprint(root)):
+        # Another session's half-done work shares this tree: judge the commit by its own files,
+        # whose exact diffs passed the fast test in an earlier run.
+        carried_what = carried(root, "green_files", diff)
     if carried_what is not None:
-        tree = fingerprint(root)
-        with updating_state(root) as st:
-            st["green"] = {"tree": tree, "ts": int(time.time()), "what": carried_what + ["carried"]}
+        # Only this staged diff is vouched for, never the whole tree: the prepare-commit-msg
+        # hook gives the trailer when the commit's diff is this one.
+        mark = {"diff": diff_hash(root, all_tracked), "ts": int(time.time()), "what": carried_what + ["carried"]}
+        with updating_state(root) as s2:
+            s2["carried"] = mark
         status, detail = "green", ""
     else:
         status, detail = verify(root, cfg)
     if linked and not reviewed(root, all_tracked) and carried(root, "reviewed_files", diff) is not None:
         mark_reviewed(root, all_tracked)
     if status == "red":
-        problems.append("fast tests are red:\n" + detail)
+        note = ""
+        if rest:
+            note = ("\nThis tree also holds another session's uncommitted work: %s. If the failure is in "
+                    "its files, commit after that session is green, or work in a worktree."
+                    % describe_others(st, rest))
+        problems.append("fast tests are red:\n" + detail + note)
     elif status == "env":
         problems.append("cannot verify, environment problem:\n" + tail(detail, 5))
 
@@ -1592,7 +2050,7 @@ def problem_kinds(problems):
 
 
 def report(problems):
-    head = "sensei commit gate: %d problem(s)." % len(problems)
+    head = "🥋 sensei commit gate: %d problem(s)." % len(problems)
     body = "\n".join("- " + p for p in problems)
     foot = ("Fix them. A justified silencer needs a reason comment on the same line. "
             "Skip only if the user explicitly asks: SENSEI_SKIP=1 git commit ...")
@@ -1729,7 +2187,7 @@ def cmd_pre_bash(inp):
     all_tracked = commit_scope(root, calls, commit)
     if all_tracked is None:
         return 0
-    problems = commit_problems(root, cfg, all_tracked)
+    problems = commit_problems(root, cfg, all_tracked, current_session(inp))
     if problems:
         with updating_state(root) as st:
             bump(st, "commit_block", root, problems[0].splitlines()[0], problem_kinds(problems))
@@ -1760,7 +2218,7 @@ def cmd_git_pre_commit(_args):
         return 0
     if (cfg.get("gates") or {}).get("commit") is False:
         return 0
-    problems = commit_problems(root, cfg)
+    problems = commit_problems(root, cfg, sid=current_session())
     if problems:
         log_event(root, "commit_block", problems[0].splitlines()[0], problem_kinds(problems))
         sys.stderr.write(report(problems) + "\n")
@@ -1782,10 +2240,13 @@ def cmd_git_prepare_msg(args):
         log_event(root, "skip")
     else:
         st = load_state(root)
-        green = st.get("green") or {}
-        if not is_green(st, fingerprint(root)):
-            return 0
-        parts = list(green.get("what") or [])
+        if is_green(st, fingerprint(root)):
+            parts = list((st.get("green") or {}).get("what") or [])
+        else:
+            mark = st.get("carried") or {}
+            if not mark.get("diff") or time.time() - mark.get("ts", 0) > 3600 or mark["diff"] != diff_hash(root):
+                return 0
+            parts = list(mark.get("what") or [])
         if reviewed(root):
             parts.append("review")
         value = ",".join(parts) or "scan"
@@ -1820,7 +2281,7 @@ def cmd_expect_red(_args):
         return 0
     tree = fingerprint(root)
     with updating_state(root) as st:
-        st["expected_red"] = tree
+        turn_state(st, current_session())["expected_red"] = tree
     print("red expected for the current tree; any further edit ends it")
     return 0
 
@@ -1832,7 +2293,8 @@ def cmd_status(_args):
         return 0
     cfg, problems = read_config(root)
     st = load_state(root) if cfg else {}
-    card, branch = branch_card(root)
+    sid = current_session()
+    card, branch = task_card(root, st, sid) if cfg else branch_card(root)
     hooks_dir = hooks_path(root)
 
     def ours(name):
@@ -1856,8 +2318,9 @@ def cmd_status(_args):
         "repo": True,
         "setup": bool(cfg),
         "branch": branch,
-        "task_card": os.path.relpath(card, root) if os.path.isfile(card) else None,
-        "unverified_files": st.get("touched", []),
+        "task_card": os.path.relpath(card, root).replace(os.sep, "/") if os.path.isfile(card) else None,
+        "task_card_path": os.path.relpath(card, root).replace(os.sep, "/"),
+        "unverified_files": turn_touched(st, sid),
         "last_green": datetime.datetime.fromtimestamp(green["ts"]).isoformat(timespec="minutes")
         if green.get("ts") else None,
         "unverified": (st.get("unverified") or {}).get("reason"),
@@ -1884,7 +2347,249 @@ def cmd_status(_args):
     flaky = [e for e in read_events(root, int(time.time()) - 30 * 86400) if e.get("event") == "flaky"]
     if flaky:
         out["flaky_30d"] = len(flaky)
+    others = others_work(root, st, sid) if cfg else {}
+    if others:
+        out["other_sessions"] = describe_others(st, others, limit=5)
     print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0
+
+
+def cmd_mine(args):
+    """Which uncommitted files are this session's, which belong to other live sessions, and
+    which nobody's edits explain (commands, generators, the user). ship stages from this."""
+    root = repo_root(".")
+    if not root:
+        print("not a git repository", file=sys.stderr)
+        return 1
+    sid = current_session()
+    st = load_state(root)
+    owners = file_owners(st, me=sid)
+    dirty = sorted(dirty_paths(root))
+    groups = {}
+    for p in dirty:
+        groups.setdefault(owners.get(p, ""), []).append(p)
+    lines = []
+    if sid:
+        mine = groups.pop(sid, [])
+        lines.append("this session (%d): %s" % (len(mine), ", ".join(mine) or "-"))
+    loose = groups.pop("", [])
+    if loose:
+        lines.append("not from any session's edits (%d): %s. Commands, generators or the user changed "
+                     "these: include only what this work produced." % (len(loose), ", ".join(loose)))
+    for owner, files in groups.items():
+        rec = (st.get("sessions") or {}).get(owner) or {}
+        lines.append("another session, '%s' (%d): %s. Leave these out."
+                     % (session_label(rec) or "session " + owner[:8], len(files), ", ".join(files)))
+    if not sid:
+        lines.insert(0, "no Claude session here (CLAUDE_CODE_SESSION_ID is not set): files by session")
+    print("\n".join(lines) if dirty else "no uncommitted changes")
+    return 0
+
+
+def cmd_claim(args):
+    """Take files over from another session, on the user's word: claim <file>... | --all."""
+    root = repo_root(".")
+    sid = current_session()
+    if not root or not sid:
+        print("claim needs a Claude session in a git repository (CLAUDE_CODE_SESSION_ID is not set)",
+              file=sys.stderr)
+        return 64
+    take_all = "--all" in args
+    wanted = {os.path.relpath(os.path.realpath(a), os.path.realpath(root)).replace(os.sep, "/")
+              for a in args if not a.startswith("--")}
+    if not wanted and not take_all:
+        print("usage: gate.py claim <file>... | --all", file=sys.stderr)
+        return 64
+    taken = set()
+    with updating_state(root) as st:
+        now = int(time.time())
+        for other, rec in (st.get("sessions") or {}).items():
+            if other == sid or not isinstance(rec, dict):
+                continue
+            files = rec.get("files") or {}
+            for rel in list(files):
+                if take_all or rel in wanted:
+                    del files[rel]
+                    taken.add(rel)
+        rec = session_rec(st, sid)
+        files = rec["files"] if isinstance(rec.get("files"), dict) else {}
+        for rel in taken | wanted:
+            files[rel] = now
+        rec["files"] = files
+    print("now this session's: %s" % (", ".join(sorted(taken | wanted)) or "nothing to take"))
+    return 0
+
+
+# ---------------------------------------------------------------- status line
+
+def paint(text, code):
+    return text if os.environ.get("NO_COLOR") else "\033[%sm%s\033[0m" % (code, text)
+
+
+def card_intent(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.lower().startswith("intent:"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def plan_progress(sid):
+    """'▶ 2/5 Writing the tests' from Claude Code's own task list, when it keeps one on disk."""
+    if not sid:
+        return ""
+    base = os.path.join(os.path.expanduser("~"), ".claude")
+    items = []
+    try:
+        with open(os.path.join(base, "todos", "%s-agent-%s.json" % (sid, sid)), encoding="utf-8") as f:
+            items = json.load(f)
+    except (OSError, ValueError):
+        for d in (os.path.join(base, "tasks", sid), os.path.join(base, "tasks", "session-" + sid[:8])):
+            for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+                try:
+                    with open(os.path.join(d, name), encoding="utf-8") as f:
+                        items.append(json.load(f))
+                except (OSError, ValueError):
+                    pass
+    items = [i for i in items if isinstance(i, dict) and i.get("status") in ("pending", "in_progress", "completed")]
+    if not items:
+        return ""
+    done = sum(1 for i in items if i["status"] == "completed")
+    now = next((i for i in items if i["status"] == "in_progress"), None)
+    text = (now.get("activeForm") or now.get("subject") or now.get("content") or "") if now else ""
+    return "▶ %d/%d%s" % (done, len(items), " " + clip(text, 32) if text else "")
+
+
+def status_line(inp):
+    cwd = (inp.get("workspace") or {}).get("current_dir") or inp.get("cwd") or os.getcwd()
+    root = repo_root(cwd)
+    if not root or not os.path.isfile(config_path(root)):
+        return paint("🥋 sensei off", "2")
+    cfg = load_config(root)
+    if not cfg:
+        return paint("🥋 sensei ⚠️ .sensei/config.json is broken: gates off", "33")
+    st = load_state(root)
+    sid = current_session(inp)
+    parts = [paint("🥋 sensei", "1;36")]
+    intent = card_intent(task_card(root, st, sid)[0])
+    if intent:
+        parts.append("📋 " + clip(intent, 40))
+    plan = plan_progress(sid)
+    if plan:
+        parts.append(plan)
+    running = [v for k, v in (st.get("running") or {}).items() if isinstance(v, dict) and pid_alive(k)]
+    pending = turn_touched(st, sid)
+    green = st.get("green") or {}
+    if running:
+        parts.append(paint("⏳ %s %s" % (running[0].get("what", "tests"),
+                                         duration(time.time() - running[0].get("since", time.time()))), "33"))
+    elif st.get("unverified"):
+        parts.append(paint("⚠️ unverified: %s" % clip(st["unverified"].get("reason") or "", 30), "33"))
+    elif pending:
+        parts.append(paint("✏️ %d to verify" % len(pending), "33"))
+    elif green.get("ts"):
+        parts.append(paint("✅ verified %s" % ago(green["ts"]), "32"))
+    now = time.time()
+    others = {k for k, rec in (st.get("sessions") or {}).items()
+              if k != sid and session_alive(rec, now) and rec.get("files") and now - rec.get("seen", 0) < 7200}
+    if others:
+        parts.append(paint("👥 %d more session%s here" % (len(others), "" if len(others) == 1 else "s"), "35"))
+    model = (inp.get("model") or {}).get("display_name")
+    if model:
+        parts.append(paint(model, "2"))
+    return " │ ".join(parts)
+
+
+LAUNCHER = '''#!/usr/bin/env python3
+"""sensei status line: runs the newest installed sensei's `gate.py statusline`."""
+import glob, json, os, subprocess, sys
+
+HINT = %r
+
+
+def version(gate):
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(gate)), ".claude-plugin", "plugin.json")) as f:
+            return tuple(int(x) for x in json.load(f).get("version", "0").split(".")[:3])
+    except Exception:
+        return (0,)
+
+
+cands = glob.glob(os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache", "*", "sensei", "*",
+                               "hooks", "gate.py"))
+if os.path.isfile(HINT):
+    cands.append(HINT)
+if not cands:
+    print("sensei not found")
+    sys.exit(0)
+try:
+    p = subprocess.run([sys.executable, max(cands, key=version), "statusline"], input=sys.stdin.buffer.read(),
+                       stdout=subprocess.PIPE, timeout=5)
+    sys.stdout.buffer.write(p.stdout)
+except Exception:
+    print("sensei")
+'''
+
+
+def install_statusline(remove=False):
+    """Claude Code's status line (terminal): sensei's line, through a launcher in ~/.claude/sensei
+    that finds the newest installed sensei, so plugin updates do not break it. Never replaces a
+    status line the user already has."""
+    home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+    launcher = os.path.join(home, "statusline.py")
+    path = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            settings = json.load(f)
+    except FileNotFoundError:
+        settings = {}
+    except (OSError, ValueError) as e:
+        print("%s does not parse (%s): not changed" % (path, e), file=sys.stderr)
+        return 1
+    if not isinstance(settings, dict):
+        print("%s is not a JSON object: not changed" % path, file=sys.stderr)
+        return 1
+    current = settings.get("statusLine")
+    ours = isinstance(current, dict) and launcher in str(current.get("command", ""))
+    command = "%s %s" % (quote_arg(sys.executable), quote_arg(launcher))
+    if remove:
+        if not ours:
+            print("sensei's status line is not installed")
+            return 0
+        del settings["statusLine"]
+    elif current and not ours:
+        print("A status line is already set (%s); sensei left it alone. To add sensei's part, run "
+              "`%s` in your own status line script and print what it prints."
+              % (current.get("command") if isinstance(current, dict) else current, command))
+        return 3
+    else:
+        os.makedirs(home, exist_ok=True)
+        with open(launcher, "w", encoding="utf-8") as f:
+            f.write(LAUNCHER % os.path.abspath(__file__))
+        settings["statusLine"] = {"type": "command", "command": command, "padding": 0}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(settings, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, path)
+    print("sensei status line removed" if remove else "sensei status line installed: restart Claude Code to see it")
+    return 0
+
+
+def cmd_statusline(args):
+    """Claude Code statusLine command: one line for the person. Runs often, so it reads state
+    only: no tests, no fingerprint. --install / --remove change ~/.claude/settings.json."""
+    if "--install" in args or "--remove" in args:
+        return install_statusline(remove="--remove" in args)
+    try:
+        line = status_line(read_stdin_json())
+    except Exception:
+        line = "🥋 sensei"
+    print(line)
     return 0
 
 
@@ -3085,13 +3790,18 @@ HOOKS = {
     "check-edit": cmd_check_edit,
     "stop": cmd_stop,
     "pre-bash": cmd_pre_bash,
+    "pre-edit": cmd_pre_edit,
     "subagent-stop": cmd_subagent_stop,
+    "session-end": cmd_session_end,
 }
 TOOLS = {
     "git-pre-commit": cmd_git_pre_commit,
     "git-prepare-msg": cmd_git_prepare_msg,
     "mark-review": cmd_mark_review,
     "status": cmd_status,
+    "mine": cmd_mine,
+    "statusline": cmd_statusline,
+    "claim": cmd_claim,
     "install-git-hooks": cmd_install_git_hooks,
     "detect": cmd_detect,
     "retro": cmd_retro,

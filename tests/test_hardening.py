@@ -237,7 +237,7 @@ class TreeAfterTheRun(unittest.TestCase):
     def test_edit_during_the_run_keeps_the_file_unverified(self):
         r = Repo({"commands": {"test_fast": "echo 'x = 9' > src/app.py"}})
         r.edit("src/app.py", "x = 2\n")
-        self.assertEqual(r.hook("stop", {})[1], "")
+        self.assertNotIn("decision", r.hook("stop", {})[1])
         self.assertEqual(r.state()["touched"], ["src/app.py"])
 
 

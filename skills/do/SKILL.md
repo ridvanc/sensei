@@ -17,7 +17,7 @@ If `$ARGUMENTS` is empty, follow `references/status.md` and stop.
 
 ## 1. Look first
 
-- `GATE status`: is the repo set up, is there a task card, are there unverified changes?
+- `GATE status`: is the repo set up, is there a task card, are there unverified changes? If it lists `other_sessions`, another Claude session is changing this checkout: say so in one line, and when this work is separate from theirs, suggest a worktree before editing (EnterWorktree, or `claude -w <name>`). Never edit or stage its files; the gates refuse them anyway.
 - `git status --short`, and whether the files, screens or errors the request names exist.
 - Unless the request already names the exact file and the change is small: `GATE context "<the request, in the user's words>"`. It lists the files to read first, their direct dependencies and tests, and the project's reference implementation for each kind of file (from `.sensei/project.md`). Start there. Widen with a targeted search only when they leave a gap; never scan the whole repo for ordinary work. Do not re-read a file it marks "read earlier, unchanged". When it says nothing matches, the work is new: build it on the references it names.
 
@@ -51,11 +51,11 @@ If two flows fit, run the one that unblocks the other (a crash before a redesign
 
 Size is about the diff you expect, not the effort of thinking:
 
-- **Small**: one file, a few lines. No card, no plan.
+- **Small**: one file, a few lines. No card.
 - **Medium**: a few files, one concern. Write the card.
-- **Large**: many files, shared code, UI, a migration. Write the card, show a short plan before editing, and work in steps of 2–3 files.
+- **Large**: many files, shared code, UI, a migration. Write the card and work in steps of 2–3 files.
 
-The task card is `.sensei/now/<branch>.md` (slashes in the branch name become `__`). It survives `/compact` and `/clear`: the SessionStart hook loads it back. Three lines, written by you, corrected by the user if needed:
+The task card is `task_card_path` from `GATE status`: `.sensei/now/<branch>.md` (slashes in the branch name become `__`), or `<branch>@<session>.md` when another session on this branch already has one. It survives `/compact` and `/clear`: the SessionStart hook loads it back. Three lines, written by you, corrected by the user if needed:
 
 ```
 # Task
@@ -71,6 +71,8 @@ Update it when the user changes the goal. Delete it when the work ships.
 The first line of your reply is always the announcement, before any finding, question or setup hint, even when the flow seems obvious. Then start:
 
 > → **fix**: stack trace and a clear wrong value. Reproducing it first. (Say "just do it" to skip the process.)
+
+Work with more than one step gets a plan right after the announcement, in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have): one short imperative item per step, the first in progress. Do not wait for approval: start at once, and advance the list as each step finishes, so the user always sees where the work stands. When the plan changes, rewrite the list.
 
 Then read the chosen flow's file and follow it. For **fix** the order holds even when the cause is obvious: the failing test comes before the fix, in your reply and in the code.
 

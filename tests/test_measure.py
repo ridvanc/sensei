@@ -20,7 +20,7 @@ class Flaky(unittest.TestCase):
         r.edit("src/app.py", "x = 2\n")
         self.assertEqual(json.loads(r.hook("stop", {})[1])["decision"], "block")
         os.remove(os.path.join(r.root, ".home", "FLAKY"))
-        self.assertEqual(r.hook("stop", {"stop_hook_active": True})[1], "")
+        self.assertNotIn("decision", r.hook("stop", {"stop_hook_active": True})[1])
         self.assertEqual(r.state()["events"].get("flaky"), 1)
         self.assertEqual(json.loads(r.tool("report")[1])["flaky_tests"], 1)
         self.assertEqual(json.loads(r.tool("status")[1])["flaky_30d"], 1)

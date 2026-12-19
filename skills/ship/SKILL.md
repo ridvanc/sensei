@@ -17,6 +17,7 @@ Never push, open a PR or post anything without the user's yes in this conversati
 
 - Base: `$ARGUMENTS` if given, otherwise the merge-base with the default branch.
 - `git status --short` and `git diff --stat`. If unrelated changes are mixed in, propose how to split them (separate commits) and ask. Stage only what belongs to this work.
+- `GATE mine` when several Claude sessions share this checkout: it lists this session's files, other sessions' files and files no edit explains. Stage this session's files by name, never with `git add -A` or `git commit -a`; leave other sessions' files out, and ask about the unexplained ones. The commit gate refuses another session's staged files.
 - `GATE status` for the task card and unverified files.
 
 ## 2. Size
@@ -59,4 +60,4 @@ Follow `references/pr.md`. Show it, then ask in one question whether to push and
 
 Last step, every time, unless `retro` is `off` in the config. Follow `references/retro.md`. Log once: `GATE retro --log` refuses a second row for the same commit.
 
-Then delete the task card for this branch if the work is complete.
+Then delete this session's task card (`task_card` from `GATE status`) if the work is complete.

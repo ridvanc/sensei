@@ -47,7 +47,9 @@ class Repo:
         return path
 
     def env(self, extra):
-        e = {k: v for k, v in os.environ.items() if k != "SENSEI_SKIP"}
+        # A test is a person at a terminal unless it says otherwise: never the session running it.
+        drop = ("SENSEI_SKIP", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "NO_COLOR")
+        e = {k: v for k, v in os.environ.items() if k not in drop}
         e.update({"SENSEI_HOME": self.home, "SENSEI_GATE": os.path.realpath(GATE), **extra})
         return e
 
@@ -55,7 +57,12 @@ class Repo:
         p = subprocess.run([sys.executable, GATE, name], cwd=self.root, env=self.env(env),
                            input=json.dumps({"cwd": self.root, **payload}).encode(),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        return p.returncode, p.stdout.decode(), p.stderr.decode()
+        out = p.stdout.decode()
+        if name == "session-start" and out.startswith("{"):
+            # The context for the model, then the banner for the person.
+            msg = json.loads(out)
+            out = msg["hookSpecificOutput"]["additionalContext"] + "\n" + msg.get("systemMessage", "")
+        return p.returncode, out, p.stderr.decode()
 
     def tool(self, *args, **env):
         p = subprocess.run([sys.executable, GATE, *args], cwd=self.root, env=self.env(env),
@@ -127,10 +134,15 @@ class Stop(unittest.TestCase):
         r.hook("stop", {})
         self.assertFalse(os.path.exists(os.path.join(r.root, "RAN")))
 
-    def test_green_is_silent_and_recorded(self):
+    def test_green_tells_only_the_person_and_is_recorded(self):
         r = Repo(GREEN)
         r.edit("src/app.py", "x = 2\n")
-        self.assertEqual(r.hook("stop", {}), (0, "", ""))
+        code, out, err = r.hook("stop", {})
+        self.assertEqual((code, err), (0, ""))
+        msg = json.loads(out)  # no decision, no context: nothing for the model to read
+        self.assertEqual(list(msg), ["systemMessage"])
+        self.assertIn("✅ fast tests green", msg["systemMessage"])
+        self.assertEqual(r.hook("stop", {}), (0, "", ""))  # a tree already green says nothing
         st = r.state()
         self.assertEqual(st["touched"], [])
         self.assertEqual(st["green"]["tree"], gate.fingerprint(r.root))

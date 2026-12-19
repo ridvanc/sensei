@@ -65,19 +65,24 @@ If the repo has a user interface, follow `references/ui.md`: it writes `.sensei/
 
 Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one reference implementation per kind of file, the team's vocabulary, key dependencies and constraints. `GATE context` reads it before every task, so the codebase is understood once, not per task. Skip if it already exists and `GATE map --check` says `ok`.
 
+## 5d. Status line
+
+Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (task, plan step, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json` and never replaces one you have." On yes: `GATE statusline --install`. Exit 3 means the user has their own status line: show the line from the output that says how to add sensei's part, and change nothing.
+
 ## 6. Audit
 
 Ask: "Run the repo audit now? Two read-only agents, a few minutes." On yes, follow `references/audit.md`. On no, say `/sensei:do audit this repo` runs it later.
 
 ## 7. Close
 
-At most five lines:
+In a code block:
 
 ```
-sensei is on in <repo>
-Fast test   <command> (<duration>)
-Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
-Checks      <globs>, or none
-Git hooks   installed | appended | skipped
-Next        /sensei:do <your next task>
+🥋 sensei is on in <repo>
+⏱️ Fast test   <command> (<duration>)
+🧭 Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
+🔍 Checks      <globs>, or none
+🪝 Git hooks   installed | appended | skipped
+📟 Status line installed | yours kept | skipped
+👉 Next        /sensei:do <your next task>
 ```
