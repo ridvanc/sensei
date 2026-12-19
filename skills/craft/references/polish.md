@@ -7,7 +7,7 @@ Talk to the user in their language.
 ## 1. Target and bar
 
 - Target: `$ARGUMENTS` (a file, folder, URL or screenshot). Otherwise, the files changed in the working tree.
-- Run `GATE taste` (`python3 <plugin root>/hooks/gate.py taste`): its principles are part of the bar, and a pattern whose `When` fits but is missing is a gap to score.
+- Read `.sensei/taste.md` and the files under its `## Extends`, if they exist: its principles are part of the bar, and a pattern whose `When` fits but is missing is a gap to score.
 - If a brief for this work exists in `.sensei/briefs/`, read it: its user, question and success moment define what good means.
 - Without a brief, state in one line who you assume the user is and what question they bring, and let the user correct you.
 

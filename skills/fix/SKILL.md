@@ -29,7 +29,6 @@ Do not change production code until the bug is reproduced.
 
 - Prefer a failing automated test at the lowest level that shows the bug: unit, then integration, then end-to-end. Use the project's existing test style and location.
 - Run it and show that it fails for the right reason.
-- The gates run the fast tests at the end of each turn. While you stop to show the user the reproduction, mark it as red on purpose: `python3 <plugin root>/hooks/gate.py expect-red` (the plugin root is two levels above this skill's directory). The mark ends with the next edit.
 - If an automated test is not possible (pure layout, environment-specific), write exact manual steps. If the app is running and a browser tool is available, reproduce it there and take a screenshot.
 - If you cannot reproduce it, stop and say what you tried. Ask for the missing input. Do not guess-fix.
 - If you cannot write or run tests in this session, still show the failing test you would add, and say what it asserts, **before** you show any fix. The order is part of the discipline, not a formality.
@@ -42,7 +41,7 @@ Trace from the symptom to the cause. Explain it in at most three sentences:
 > **Cause**: the ratio divides by `stats.total`, which is 0 before the first sync.
 > **Why it slipped through**: no test covers an empty partner, and the type allows 0.
 
-Find the commit that introduced the bug: `python3 <plugin root>/hooks/gate.py origin <file>:<line>[-<line>]` lists the commits behind those lines and whether a gate saw each one: `gated: build,test[,review]` means a gate passed it (a test gap), `skipped` means a gate was skipped, `ungated` means no gate ran. If the lines moved since, use `git log -S '<suspect code>'`. Name the layer that missed it in "Why it slipped through". If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
+Find the commit that introduced the bug with `git blame -L <from>,<to> <file>`, or `git log -S '<suspect code>'` if the lines moved. Name the layer that missed it in "Why it slipped through". If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
 
 Name it when a fix would only patch the symptom: a null check, a try/catch, a retry, a default value placed where the bad value shows up, not where it is created. Prefer fixing the cause. If a symptom patch is the right call (a hotfix, or the cause sits in code you don't own), say so explicitly and note the follow-up.
 
@@ -68,20 +67,13 @@ If the bug reached end users, check what they saw: a raw error, a blank area, a 
 
 ## 8. Record and guard
 
-Every escaped bug leaves two things behind: a regression test (always, step 5) and an entry in `.sensei/defects.md`. Write the entry with:
-
-```bash
-python3 <plugin root>/hooks/gate.py defect "<symptom, one line>" --introduced <sha> --test "<test name>" [--missed-by "<layer>"] [--guard "<kind>: <where>"]
-```
-
-It reads the commit's trailer for you and puts the entry first. `Missed by` defaults to what the trailer says (`gate skipped`, `ungated commit`, or `no test for this case`); pass `--missed-by` when it was review, scan or environment. The entry looks like this, if you ever edit it by hand:
+Every escaped bug leaves a regression test (step 5) and one entry at the top of `.sensei/defects.md`, written by hand:
 
 ```markdown
 ## YYYY-MM-DD: <symptom, one line>
-- Introduced: <short sha> (<gated | skipped | ungated>)
-- Missed by: <the layer that should have caught it: no test for this case | review | scan | gate skipped | ungated commit | environment>
+- Introduced: <short sha>
+- Missed by: <no test for this case | review | environment>
 - Regression test: <test name>
-- Guard: <none | lint rule | architecture test | review item | scan pattern | check>: <where>
 ```
 
 If the cause is a pattern that can recur (the same wrong assumption in several places, a whole class of input), propose one guard beyond the regression test and add it only on the user's yes: a lint rule, an architecture test, an item in `.sensei/review.md` (the project's own review checklist, read by every `/sensei:ship` review), a principle in `.sensei/taste.md` for UI, or a `checks` entry in `.sensei/config.json`. The same bug class should not escape twice.
@@ -95,7 +87,7 @@ Symptom: ...
 Cause: ...
 Fix: ...
 Test: <test name>, fails before, passes after
-Introduced: <commit> (<trailer or 'ungated'>), recorded in .sensei/defects.md
+Introduced: <commit>, recorded in .sensei/defects.md
 Siblings: <none | list, fixed or not>
 Later: <refactors noticed, not done>
 ```

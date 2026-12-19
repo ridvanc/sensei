@@ -22,6 +22,13 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.13.0**: sade. İşi yap, ekrana bak, öneri ver, bitti.
+- Çalışırken hook ve Python yok: `do` ve `ship` profili, `team.md`'yi, config'i ve proje haritasını kendileri bir kez okur. Python durum çubuğu yok. Sadece `/sensei:setup` script'ini koşmaya devam eder.
+- `do` ve `ship` yardımcı script koşmaz: sadece git, editör ve projenin kendi komutları.
+- Kontroller toplu: yazarken hiçbir şey koşmaz; sonda işin testleri tek komutta, typecheck bir kez.
+- craft: yap, sonra gerçek ekranı bir kez render et. İstenmedikçe puanlama turu, critic ve state spec yok.
+- ship: kapsam, sonuca bir bakış ve en fazla üç öneri, typecheck ve hızlı testler tek çağrıda, commit. Verifier, test-validity, tam paket (CI'ın işi) ve commit kapısı yok.
+
 **0.12.8**: uzun bir do'dan sonra ship birkaç dakikada kalır.
 - Ship'in bütçesi beş dakika; `do`'nun yaptığı hiçbir şeyi tekrar etmez.
 - Büyük işte tam test paketi Scope'tan hemen sonra arka planda başlar, doğrulama ve review sürerken koşar; kontrol adımı onu bekler, sonra son ağaçta hızlı testleri koşar.

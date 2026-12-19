@@ -20,6 +20,13 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.13.0**: lean. Do the work, look at the screen, suggest, done.
+- No hooks and no Python while working: `do` and `ship` read the profile, `team.md`, config and project map themselves, once. No Python status line. Only `/sensei:setup` still runs its script.
+- `do` and `ship` run no helper scripts: git, the editor and the project's own commands only.
+- Checks are batched: nothing runs while building; at the end the work's tests in one command, the typecheck once.
+- craft: build, then render the real screen once. No scoring rounds, critic or state specs unless asked.
+- ship: scope, one look at the result with up to three suggestions, typecheck and fast tests in one call, commit. No verifier, no test-validity, no full suite (CI owns it), no commit gate.
+
 **0.12.8**: ship stays a few minutes after a long do.
 - Ship has a five-minute budget and repeats nothing `do` already did.
 - Large work: the full suite starts in the background right after Scope and runs while verify and review do; the check then waits for it and runs the fast tests on the final tree.

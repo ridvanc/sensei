@@ -733,7 +733,6 @@ class RepeatedChecks(unittest.TestCase):
     def test_verifier_and_repeat_are_known_gates(self):
         r = two_sessions({"commands": {"test_fast": "true"}, "gates": {"verifier": False, "repeat": False}})
         ctx = r.hook("session-start", r.payload(A, source="startup"))[1]
-        self.assertIn("Verifier is off", ctx)
         self.assertNotIn("unknown gate", ctx)
         r.bash_check(A, "npx eslint src")
         self.assertEqual(r.bash_check(A, "npx eslint src"), "")

@@ -10,13 +10,13 @@ Change structure, keep behavior. The risk is a silent behavior change, so behavi
 
 ## 2. Plan small steps
 
-Write the task card. Then a plan of steps, each one a mechanical move that keeps the tests green: extract method or class, move, rename, inline, split a file, replace a conditional with polymorphism. No behavior change and no "while I'm here" fixes; list those under "later".
+A plan of steps, each one a mechanical move that keeps the tests green: extract method or class, move, rename, inline, split a file, replace a conditional with polymorphism. No behavior change and no "while I'm here" fixes; list those under "later".
 
 Show the plan before starting when it has more than three steps.
 
 ## 3. Step, test, repeat
 
-- One step at a time; the verify gate runs the fast tests at the end of each turn, so keep turns to one step.
+- One step at a time; run the touched module's tests once after each step.
 - Public contracts (API shapes, DB schema, message formats, config keys) stay the same unless the user agreed otherwise.
 - If a characterization test goes red, the step changed behavior: undo it and take a smaller step.
 
@@ -24,4 +24,4 @@ Show the plan before starting when it has more than three steps.
 
 - The diff of the tests from step 1 is empty, apart from new tests.
 - Callers changed only by mechanical moves (search for them).
-- `/sensei:ship`. For a large refactor, ship's verifier tries the edges.
+- `/sensei:ship`. For a large refactor, ship's look reads the edge cases.

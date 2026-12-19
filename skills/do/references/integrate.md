@@ -4,8 +4,7 @@ Several agents worked in parallel worktrees on one feature. Each branch is green
 
 ## 1. Collect
 
-- `git worktree list` and the branches the user names. For each: `git log --oneline <base>..<branch>`, `git diff --stat <base>...<branch>`, and the `Sensei-Verified` trailers of its commits. A branch with skipped or ungated commits gets a closer look.
-- Read each branch's task card (`.sensei/now/<branch>.md` in its worktree) if it exists.
+- `git worktree list` and the branches the user names. For each: `git log --oneline <base>..<branch>`, `git diff --stat <base>...<branch>`.
 
 ## 2. Overlap
 
@@ -22,11 +21,11 @@ Show this as a short table: overlap, branches, risk, proposed resolution. Ask be
 
 - Order: the branch others depend on first (contracts, migrations, shared code), then the rest.
 - Merge into an integration branch, never straight into main: `git switch -c integrate/<feature> <base>`, then `git merge --no-ff <branch>` one at a time.
-- After each merge: resolve conflicts by intent (read both task cards), then let the fast tests run before the next merge.
+- After each merge: resolve conflicts by intent (read both branches' commit messages), then run the fast tests once before the next merge.
 - Remove duplicates found in step 2 once everything is in.
 
 ## 4. Check the whole
 
 - Full test (`commands.test`) and other configured commands.
 - For UI: look at the screens the branches touched together (craft's look step).
-- Then `/sensei:ship` on the integration branch. The commit gate counts the integration as one large change, so it gets the verifier and a full review.
+- Then `/sensei:ship` on the integration branch. It counts as one large change, so it gets the look at the result.

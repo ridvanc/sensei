@@ -9,7 +9,7 @@ Talk to the user in their language. Write the brief file in English, or in the u
 The request is in `$ARGUMENTS`. If it is empty, use the task the user just described. If there is none, ask for it in one line.
 
 Before asking anything, look for what you can infer:
-- Run `GATE taste` (`python3 <plugin root>/hooks/gate.py taste`): the project's quality bar and the team's UX patterns. Every pattern whose `When` fits goes into **Must have**.
+- Read `.sensei/taste.md` and the files under its `## Extends`, if they exist: the project's quality bar and the team's UX patterns. Every pattern whose `When` fits goes into **Must have**.
 - Find related screens, endpoints or components in the repo. Existing patterns answer many questions.
 
 ### New or change?

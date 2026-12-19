@@ -1402,18 +1402,11 @@ def cmd_prompt(inp):
 
 def check_budget_note(cfg):
     cmds = cfg.get("commands") or {}
-    tests = "the new tests (`commands.test_files`)" if cmds.get("test_files") else "the fast tests"
     once = [cmds[k] for k in ("build", "lint") if isinstance(cmds.get(k), str)]
-    verifier = (" Verifier is off here: ship runs no verifier or test-validity."
-                if (cfg.get("gates") or {}).get("verifier") is False else "")
-    end = (" Run %s once, when the work is done, not after each edit." % " and ".join("`%s`" % c for c in once)
-           if once else "")
-    return ("[sensei] Checks cost minutes here: verify what you changed, not everything, and each thing once. "
-            "Each edit is already checked on its own; a turn with changes ends with %s, and the commit gate "
-            "does not run green tests again. While working, run only the test file next to the code you "
-            "changed, and read a result instead of running it again.%s A check already run on an unchanged "
-            "tree is refused. Write new tests only for a bug or new logic, never for layout, text or "
-            "styling.%s" % (tests, end, verifier))
+    end = (" Run %s once, when the work is done." % " and ".join("`%s`" % c for c in once) if once else "")
+    return ("[sensei] Checks cost minutes here: while building, run nothing; when the code is written, run the "
+            "work's test files in one test command.%s A fix reruns only what failed. Write new tests only for "
+            "a bug or new logic, never for layout, text or styling." % end)
 
 
 def cmd_session_start(inp):
@@ -1444,9 +1437,7 @@ def cmd_session_start(inp):
     banner = ""
     if cfg:
         out.append(
-            "[sensei] Gates are on in this repo: edits get a fast check, a turn with changes ends "
-            "with the fast tests, commits are scanned. Never weaken a test or add a silencer to pass "
-            "one. Only if the user explicitly says to skip, prefix the command with SENSEI_SKIP=1."
+            "[sensei] Never weaken a test or add a silencer to pass one."
         )
         out.append(check_budget_note(cfg))
         croot = config_root(root)
@@ -1457,7 +1448,7 @@ def cmd_session_start(inp):
         patterns = taste_patterns(croot)
         if patterns:
             out.append("[sensei] %d UX patterns from the team's best screens (.sensei/taste.md). "
-                       "Before building or changing a screen, run `gate.py taste` and apply every "
+                       "Before building or changing a screen, read it and apply every "
                        "pattern whose 'When' fits." % len(patterns))
         sid = current_session(inp)
         if sid or inp.get("transcript_path") or inp.get("source") in ("startup", "clear", "compact"):
@@ -1495,9 +1486,8 @@ def cmd_session_start(inp):
         chk = map_check(root)
         if chk["map"] != "missing":
             out.append(
-                "Project map: .sensei/project.md. Before reading code for a task, run "
-                "`python3 \"%s\" context \"<task>\"` and start from the files it lists."
-                % os.path.abspath(__file__))
+                "Project map: .sensei/project.md. Before reading code for a task, start from the "
+                "reference files it names for that kind of work.")
             if chk["map"] == "stale":
                 out.append("Map is stale (%s): update it when the current work is done, not now."
                            % ", ".join((chk["missing_refs"] + chk["unmapped_dirs"])[:3]))
