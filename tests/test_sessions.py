@@ -549,6 +549,11 @@ class PlanProgress(unittest.TestCase):
                        {"content": "Ship", "status": "pending", "activeForm": "Shipping"}], f)
         line = r.hook("statusline", {"session_id": A, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
         self.assertIn("███░░░░░ 33% Writing tests", line)  # steps finished, then the one it is on
+        with open(os.path.join(todos, "%s-agent-%s.json" % (A, A)), "w", encoding="utf-8") as f:
+            json.dump([{"content": "Read code", "status": "completed"},
+                       {"content": "Write tests", "status": "pending"}], f)  # nothing marked in progress
+        line = r.hook("statusline", {"session_id": A, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
+        self.assertIn("████░░░░ 50% Write tests", line)
         line = r.hook("statusline", {"session_id": B, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
         self.assertNotIn("%", line)  # another session's list is not this one's
 

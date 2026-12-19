@@ -1257,8 +1257,8 @@ PLAN_LATE = ("[sensei] No task list for this request yet. If it has more than on
 PLAN_NOW = ("[sensei] This request has more than one step. Before the first change, put them in your task list, "
             "one task per step: TaskCreate (load it first with ToolSearch \"select:TaskCreate,TaskUpdate\" if it is "
             "deferred), TodoWrite, or the app's plan list if you have one; with none of these, a short numbered "
-            "plan in your first reply. Then start at once and mark each task done as it finishes: the user "
-            "follows the work in the status line.")
+            "plan in your first reply. Then start at once; mark each task in progress as you start it and done "
+            "as soon as it is, not all at the end: the user follows the work in the status line.")
 STEP_MARK = re.compile(r"(?:^|\s)(?:\d+[.)]|[-*•])\s+\S")
 
 
@@ -2860,7 +2860,8 @@ def plan_progress(sid):
     if not items:
         return ""
     done = sum(1 for i in items if i["status"] == "completed")
-    now = next((i for i in items if i["status"] == "in_progress"), None)
+    now = next((i for i in items if i["status"] == "in_progress"), None) or \
+        next((i for i in items if i["status"] == "pending"), None)  # none marked: the next one is under way
     text = (now.get("activeForm") or now.get("subject") or now.get("content") or "") if now else ""
     return progress_bar(done, len(items)) + (" " + short(text, 30) if text else "")
 
