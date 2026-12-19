@@ -22,6 +22,8 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.13.3**: bütün akışların kuralları `do` ve `craft`'ın en üstünde; ekran işi de onlara uyar.
+
 **0.13.2**: daha az tur.
 - Görev listesi sadece büyük işte; `ship` hiç tutmaz.
 - Testler ve typecheck tek shell çağrısında; en fazla iki geçici render.

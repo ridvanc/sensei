@@ -20,6 +20,8 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.13.3**: the rules for every flow sit at the top of `do` and `craft`, so screen work follows them too.
+
 **0.13.2**: fewer turns.
 - Task list only for large work; `ship` keeps none.
 - Tests and typecheck in one shell call; at most two throwaway renders.

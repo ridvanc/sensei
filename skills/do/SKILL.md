@@ -9,6 +9,15 @@ argument-hint: "<what you want, or what's wrong>"
 
 The user describes the work; you pick the flow and run it. Never weaken a test or add a silencer to get past one. No helper scripts: git, the editor and the project's own commands only. Talk to the user in their language.
 
+## Rules for every flow
+
+These hold in every flow below, craft and fix included.
+
+- Do not inspect or convert line endings: the editor keeps them.
+- Never give two files names that differ only in case (`AttentionGroup.tsx` next to `attentionGroup.ts`): pick another name for the second.
+- While building, run nothing. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns only what failed. Never `commands.test_fast` or the full suite: CI owns the wide run.
+- Task list only for large work.
+
 ## Context, once
 
 Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work).
@@ -73,9 +82,7 @@ Then read the chosen flow's file and follow it. For **fix** the order holds even
 
 ## 5. Direct
 
-Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked. Do not inspect or convert line endings: the editor keeps them. Never give two files names that differ only in case.
-
-Checks are batched, in every flow. Every test or typecheck run pays the tool's start-up (tens of seconds in a large repo), so while building, run nothing; when the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns only what failed. Never run `commands.test_fast` or the full suite here: CI owns the wide run.
+Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.
 
 ## 5b. Rule
 
