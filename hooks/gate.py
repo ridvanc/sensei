@@ -2853,7 +2853,7 @@ def status_line(inp, quiet_off=False):
     else:
         intent = card_intent(task_card(root, st, sid)[0])
         if intent:
-            parts.append("📋 " + short(intent, 40))
+            parts.append("📋 " + short(intent, 50))
     running = [v for k, v in (st.get("running") or {}).items() if isinstance(v, dict) and pid_alive(k)]
     green = st.get("green") or {}
     if running:
