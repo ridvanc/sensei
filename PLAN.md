@@ -307,6 +307,15 @@ Durum (19 Aralık 2026): `prod-hardening` dalında, push edilmedi. 143 test yeş
 - **Look script'i:** spec önce doğrulanır, eksik araç adıyla söylenir, sunucu süreç ağacıyla kapanır (Ctrl-C dahil), çıkış kodları sabit.
 - Açık: Windows'ta testler koşmuyor (test komutları `sh` varsayıyor); CI'da Windows yok.
 
+### v0.12: paralel oturumlar ve görünürlük (kod tamam)
+
+Durum (19 Aralık 2026): `prod-hardening` dalında, push edilmedi. 165 test yeşil (Python 3.9, 3.10, 3.11, 3.14). Gerçek Claude Code ile denendi: başka oturumun dosyasına düzenleme reddi, oturum banner'ı, tur sonu ✅ satırı, Bash'te `CLAUDE_CODE_SESSION_ID`. Sabit yük değişmedi (~400 token).
+
+- **Sorun:** aynı klasörde iki Claude oturumu. `touched`, blok sayacı ve kırmızı kabulü klasör başınaydı: A'nın Stop'u B'nin yarım dosyaları için test koşup A'ya B'nin kırmızısını düzelttiriyordu; commit kapısı bütün ağacı doğruladığı için B'nin yarım işi A'nın commit'ini kilitliyordu; aynı daldaki görev kartı ortaktı.
+- **Çözüm:** dosya sahipliği oturum başına (`sessions` state'te, düzenleme anında). PreToolUse `pre-edit` başka canlı oturumun commit'lenmemiş dosyasını reddeder (`claim` ile devir). Stop, blok sayacı ve kırmızı kabulü oturum başına. Commit kapısı başka oturumun stage'lenmiş dosyasını reddeder; ağaç kırmızıyken diff'i yeşil görülmüş kısmi commit `carried` ile geçer (yeşil işaretini bütün ağaca yaymadan). `mine`, oturum başına görev kartı, SessionStart'ta worktree önerisi, `SessionEnd` ile serbest bırakma. `gates.sessions` kapatır.
+- **Görünürlük:** her işte önce plan (görev listesi), `statusline` (görev, plan adımı, koşan test, doğrulanacak dosya, diğer oturumlar), oturum banner'ı ve tur sonu ✅/❌ satırları `systemMessage` ile: modele token yok.
+- Açık: shell komutuyla yapılan değişikliğin sahibi yok (`mine` "hiçbir oturumun değil" diye listeler). Masaüstü uygulamasında durum satırı görünmeyebilir; banner ve tur sonu satırları orada da var.
+
 ### Sonra
 
 - Stack paketleri (.NET, React): kapı komutları, review kontrolleri, hook tarifleri.

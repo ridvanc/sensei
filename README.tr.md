@@ -22,6 +22,13 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.0**: aynı klasörde birden fazla Claude oturumu ve iş sürerken görünen durum.
+- Paralel oturumlar: sensei hangi dosyayı hangi oturumun düzenlediğini bilir. Bir oturum başka bir oturumun commit'lenmemiş dosyasını düzenleyemez: düzenleme, dosyanın kimde olduğu ve ne zamandan beri olduğuyla reddedilir; `gate.py claim <dosya>` senin sözünle devreder. Tur sonu testleri yalnızca bir şey değiştiren oturum için koşar; başka oturumun dosyalarından gelen kırmızı "düzeltilmez", adıyla söylenir. Commit kapısı başka oturumun stage'lenmiş dosyalarını reddeder; başka oturumun işi kırmızıyken bile bir oturum kendi doğrulanmış dosyalarını commit'ler (`Sensei-Verified: build,test,carried`). `gate.py mine`, `ship`'e neyi stage'leyeceğini söyler. Paylaşılan dalda görev kartı oturum başınadır. Oturum başında Claude diğer oturumun ne üzerinde çalıştığını duyar ve ayrı iş için worktree önerir. Biten oturumun dosyaları serbest kalır. `"gates": {"sessions": false}` kapatır.
+- Önce plan: birden fazla adımlı iş Claude'un görev listesinde bir planla başlar ve beklemeden devam eder; liste güncel kalır.
+- Durum satırı: `gate.py statusline --install` (setup önerir) görevi, plan adımını, koşan ya da yeşil testleri, doğrulanacak dosyaları ve diğer oturumları gösterir. Senin durum satırını asla değiştirmez.
+- Görünen kapılar: oturum başında bir banner, turun testleri geçince ✅, işi geri gönderince ❌ satırı ve `/sensei:do` için ikonlu pano. Hepsi senin için; model token'ı harcamaz.
+- Düzeltme: `"gates": {"edit": false}` artık tur sonu testlerini de kapatmıyor.
+
 **0.11.0**: gerçek kullanımda dayanan kapılar ve kaçan bug'ın geldiği commit'e kadar izlenmesi.
 - Paralel güvenli: aynı anda tetiklenen hook'lar (paralel düzenlemeler, subagent'lar, aynı repoda iki oturum) artık birbirinin state'ini ezmez.
 - Bozuk bir `.sensei/config.json` asla sessiz kalmaz. Oturum başı, düzenleme kontrolü, commit kapısı ve durum çıktısı sorunu söyler: geçersiz JSON (satır ve sütunla), yanlış tip, bilinmeyen anahtar ("şunu mu demek istedin …"), hook'unun izin verdiğinden uzun bir timeout. Hatalı değerler düşer, gerisi geçerli kalır. `"gates": {"edit": false}` yalnızca düzenleme kontrolünü kapatır.
@@ -201,6 +208,34 @@ Orta ve büyük işlerde `do`, `.sensei/now/<branch>.md` dosyasına üç satırl
 
 Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanmamış dosyalar, doğrulanmış commit'ler, kapı blokları ve yanlış pozitifler, yapılan iş, kaçan bug'lar, iş başına token ve tek bir sonraki adım.
 
+### Aynı klasörde birden fazla oturum
+
+Aynı klasördeki iki Claude oturumu işlerini karıştırıyordu: bir oturumun testleri diğerinin yarım dosyalarında patlıyor, bir commit ikisinin işini birden alıyordu. sensei onları ayrı tutar:
+
+| | Ne olur |
+|---|---|
+| Düzenleme | Her düzenleme onu yapan oturuma yazılır. Başka oturumun commit'lenmemiş dosyası, kimde olduğu ve ne zamandan beri olduğuyla reddedilir. `gate.py claim <dosya>` senin sözünle devreder. |
+| Tur sonu | Testler yalnızca bir şey değiştiren oturum için koşar. Başka oturumun dosyalarında patlarsa Claude bunu söyler ve o dosyalara dokunmaz. |
+| Commit | Başka oturumun stage'lenmiş dosyaları reddedilir. Başka oturumun işi kırmızıyken bile kendi doğrulanmış dosyaların commit'lenir: trailer `carried` der. `ship`, `gate.py mine` ile stage'ler. |
+| Görev kartı | Paylaşılan dalda oturum başına bir tane (`.sensei/now/<dal>@<oturum>.md`). |
+| Oturum başı | Claude diğer oturumun ne üzerinde çalıştığını duyar ve ayrı iş için kendi testleri ve commit'leri olan bir worktree önerir (`claude -w <ad>`). |
+| Oturum sonu | Dosyaları serbest kalır. Kapanmadan duran bir oturumun dosyaları 12 saat sonra ya da süreci bittiği anda serbest kalır. |
+
+Ayrı işler yine ayrı worktree'lerde olmalı: `claude -w <ad>`, ya da Claude'dan worktree'de çalışmasını iste. Düzenlemeyle değil shell komutuyla yapılan değişiklikler hiçbir oturuma yazılmaz; `mine` onları senin karar vermen için listeler. `"gates": {"sessions": false}` bunu kapatır.
+
+### Çalışırken ne görürsün
+
+- Oturum başı: `🥋 sensei · 🛡️ gates on · ✅ verified 3m ago · 📋 <görev> · 👥 1 other session here`.
+- Plan: birden fazla adımlı iş Claude'un görev listesinde bir planla başlar ve beklemeden devam eder.
+- Tur sonu: `🥋 sensei ✅ fast tests green in 12s · 3 files verified` ya da `❌ tests red: sent back to Claude to fix (try 1 of 2)`.
+- Terminalde Claude Code'un durum satırı, `/sensei:setup` ya da `gate.py statusline --install` ile:
+
+```
+🥋 sensei │ 📋 invoice export for accountants │ ▶ 2/5 Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here │ Opus
+```
+
+Bu satırlar senin için; model token'ı harcamaz.
+
 <a id="eski-komutlar"></a>
 **0.4'ten geçenler için:**
 
@@ -223,6 +258,7 @@ Argümansız `/sensei:do` durumu gösterir: kapılar, görev kartı, doğrulanma
 | Doğrulama | Claude kod değiştiren bir turu bitirirken | Bu ağaç daha önce geçmediyse hızlı testi koşar; `test_files` varsa yalnızca bu işte yazılan ya da değişen test dosyalarını. Kırmızıysa Claude çalışmaya devam eder, turda en fazla iki kez; sonra değişiklik doğrulanmamış olarak işaretlenir. Veritabanı ya da servis kapalıysa sonuç kırmızı değil "doğrulanamadı" olarak raporlanır. |
 | Commit | `git commit` sırasında, Claude'dan da terminalden de | Stage'lenmiş diff'i tarar, bu ağaç için hızlı testin yeşil olduğundan emin olur, büyük ya da paylaşılan değişiklikte review ister. |
 | Trailer | git hook'larıyla her commit'te | `Sensei-Verified: build,test,review` ya da `skipped`. |
+| Oturumlar | her Edit ya da Write öncesi, tur sonunda, commit'te | Aynı klasördeki paralel Claude oturumlarını birbirinin commit'lenmemiş dosyalarından uzak tutar ([ayrıntı](#aynı-klasörde-birden-fazla-oturum)). |
 | Tutarlılık | bir UI dosyası düzenlendikten sonra | Token dosyaları dışındaki ham hex renkleri, inline style'ları ve keyfi değerleri (`w-[37px]`) gösterir. Varsayılan olarak ipucudur; `"consistency": "block"` commit kuralına çevirir. |
 
 Commit taraması şunları bloklar:
@@ -354,7 +390,7 @@ Kaldırmadan önce setup çalıştırdığın her repodan git hook'larını çı
 python3 "$(ls -d ~/.claude/plugins/cache/sensei-marketplace/sensei/*/hooks/gate.py | sort -V | tail -1)" install-git-hooks --remove
 ```
 
-Yerel klonla: `python3 <klon>/hooks/gate.py install-git-hooks --remove`. Geride kalan hook'lar commit'i bloklamaz: eklenti yoksa "commit not checked" yazıp commit'i geçirir. Sonra kişisel verini sil:
+Yerel klonla: `python3 <klon>/hooks/gate.py install-git-hooks --remove`. Geride kalan hook'lar commit'i bloklamaz: eklenti yoksa "commit not checked" yazıp commit'i geçirir. Durum satırını açtıysan aynı komutu bir kez `statusline --remove` ile koş. Sonra kişisel verini sil:
 
 ```bash
 rm -rf ~/.claude/sensei

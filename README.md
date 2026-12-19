@@ -20,6 +20,13 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.0**: several Claude sessions in one checkout, and a view of the work while it runs.
+- Parallel sessions: sensei knows which session edited which file. A session can't edit another session's uncommitted file: the edit is refused with who holds it and since when, and `gate.py claim <file>` hands it over on your word. The end-of-turn tests run only for a session that changed something, and a red caused by another session's files is named, not "fixed". The commit gate refuses another session's staged files; a session commits its own verified files even while another session's work is red (`Sensei-Verified: build,test,carried`). `gate.py mine` tells `ship` what to stage. Task cards are per session on a shared branch. At session start Claude hears what the other session works on and suggests a worktree for separate work. A session that ends frees its files. `"gates": {"sessions": false}` turns it off.
+- Plan first: work with more than one step starts with a plan in Claude's task list and goes straight on; the list stays current.
+- Status line: `gate.py statusline --install` (setup offers it) shows the task, the plan step, tests running or green, files still to verify and other sessions. It never replaces a status line you have.
+- Visible gates: a session banner, a ✅ line when a turn's tests pass, ❌ when they send work back, and an icon dashboard for `/sensei:do`. All of it is for you and costs no model tokens.
+- Fix: `"gates": {"edit": false}` no longer turns off the end-of-turn tests too.
+
 **0.11.0**: gates that hold up under real use, and escaped bugs traced to their commit.
 - Parallel-safe: hooks that fire together (parallel edits, subagents, two sessions in one repo) no longer overwrite each other's state.
 - A broken `.sensei/config.json` is never silent. Session start, the edit check, the commit gate and the status name the problem: invalid JSON (with line and column), a wrong type, an unknown key ("did you mean …"), a timeout longer than its hook allows. Bad values are dropped and the rest still applies. `"gates": {"edit": false}` turns off the edit check alone.
@@ -200,6 +207,34 @@ You don't have to type `/sensei:do`. Ask in plain words ("build the billing scre
 
 `/sensei:do` with no words shows where you stand: gates, task card, unverified files, verified commits, gate blocks and false positives, work done, escaped bugs, tokens per piece of work, and one next step.
 
+### Several sessions in one checkout
+
+Two Claude sessions in one folder used to mix their work: one session's tests failed on the other's half-done files, and a commit picked up both. sensei keeps them apart:
+
+| | What happens |
+|---|---|
+| Edit | Each edit is recorded for its session. Another session's uncommitted file is refused, with who holds it and since when. `gate.py claim <file>` hands it over, on your word. |
+| End of turn | Tests run only for a session that changed something. If they fail on another session's files, Claude says so and leaves them alone. |
+| Commit | Another session's staged files are refused. Your own verified files commit even while another session's work is red: the trailer says `carried`. `ship` stages from `gate.py mine`. |
+| Task card | One per session on a shared branch (`.sensei/now/<branch>@<session>.md`). |
+| Session start | Claude hears what the other session works on and suggests a worktree (`claude -w <name>`) for separate work, with its own tests and commits. |
+| Session end | Its files are free again. A session that stops without ending frees them after 12 hours, or as soon as its process is gone. |
+
+Separate tasks still belong in separate worktrees: `claude -w <name>`, or ask Claude to work in a worktree. Changes made by shell commands, not edits, belong to no session; `mine` lists them for you to decide. `"gates": {"sessions": false}` turns this off.
+
+### What you see while it works
+
+- Session start: `🥋 sensei · 🛡️ gates on · ✅ verified 3m ago · 📋 <task> · 👥 1 other session here`.
+- Plan: work with more than one step starts with a plan in Claude's task list and goes straight on.
+- After a turn: `🥋 sensei ✅ fast tests green in 12s · 3 files verified`, or `❌ tests red: sent back to Claude to fix (try 1 of 2)`.
+- Claude Code's status line in the terminal, from `/sensei:setup` or `gate.py statusline --install`:
+
+```
+🥋 sensei │ 📋 invoice export for accountants │ ▶ 2/5 Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here │ Opus
+```
+
+These lines are for you; they cost no model tokens.
+
 <a id="old-commands"></a>
 **Coming from 0.4:**
 
@@ -222,6 +257,7 @@ You don't have to type `/sensei:do`. Ask in plain words ("build the billing scre
 | Verify | when Claude ends a turn that changed code | Runs your fast test unless this exact tree already passed; with `test_files`, only the test files written or changed in this work. Red: Claude keeps working, at most twice per turn; then the change is marked unverified. A database or service that is down is reported as "could not verify", not as red. |
 | Commit | on `git commit`, from Claude or from your terminal | Scans the staged diff, makes sure the fast test is green for this tree, and asks for a review on large or shared changes. |
 | Trailer | on every commit with the git hooks | `Sensei-Verified: build,test,review`, or `skipped`. |
+| Sessions | before each Edit or Write, at the end of a turn, at commit | Keeps parallel Claude sessions in one checkout out of each other's uncommitted files ([details](#several-sessions-in-one-checkout)). |
 | Consistency | after editing a UI file | Points out raw hex colors, inline styles and arbitrary values (`w-[37px]`) outside token files. A hint by default; `"consistency": "block"` makes it a commit rule. |
 
 The commit scan blocks:
@@ -353,7 +389,7 @@ Before you uninstall, take the git hooks out of each repo where you ran setup (t
 python3 "$(ls -d ~/.claude/plugins/cache/sensei-marketplace/sensei/*/hooks/gate.py | sort -V | tail -1)" install-git-hooks --remove
 ```
 
-With a local clone: `python3 <clone>/hooks/gate.py install-git-hooks --remove`. Hooks left behind don't block commits: without the plugin they print "commit not checked" and let the commit through. Then remove your personal data:
+With a local clone: `python3 <clone>/hooks/gate.py install-git-hooks --remove`. Hooks left behind don't block commits: without the plugin they print "commit not checked" and let the commit through. If you turned on the status line, run the same command once with `statusline --remove` instead. Then remove your personal data:
 
 ```bash
 rm -rf ~/.claude/sensei
