@@ -1,5 +1,12 @@
 # Changelog
 
+**0.14.2**: a leaner fix flow.
+- fix reports the reproduction and the cause and goes on; it stops only when the behavior looks intended or the bug cannot be reproduced. Before, "keep the user in the loop" could leave a run waiting for a reply.
+- History only when the code does not explain the bug; `git blame` and the `.sensei/defects.md` entry only for bugs that reached production.
+- Proof is one shell call: the reproduction test, the tests of the touched files and the typecheck, not the module's whole suite.
+- Siblings: one targeted search, listed, not opened. The user's-side suggestion moves into the close, which keeps to eight lines.
+- New speed case `speed-fix-long`: a bug whose symptom and cause are in different files.
+
 **0.14.1**: evals with turns and time; CI green again.
 - `scripts/eval.py` runs the eval suite and keeps scores, turns and seconds per case in `evals/RESULTS.md`. New `speed` cases fail when a typo or a one-line bug fix starts taking more turns, reads or a task list. Development only: the skills never call it.
 - `detect` no longer suggests per-file checks or lint; `ship` checks `.sensei/review.md` itself; `do` and `pr.md` no longer read the removed status script or task cards.

@@ -8,7 +8,7 @@ user-invocable: false
 
 A fix is done when the bug is proven gone and cannot come back quietly. "I changed something and it seems to work" is not done.
 
-Talk to the user in their language. Keep the user in the loop at the two points that matter: the reproduction and the root cause.
+Talk to the user in their language. Tell the user the reproduction and the root cause as you reach them, and go on without waiting for a reply. Stop and ask only when the behavior turns out to be intended (step 3) or the bug cannot be reproduced (step 2).
 
 ## 0. Size it
 
@@ -21,7 +21,7 @@ Restate the bug in three lines:
 - **Actual**: what happens instead, and where.
 - **Scope**: who or what is affected, and since when, if known.
 
-Look before asking. Read the code path. Check recent history of the area: `git log --oneline -10 -- <files>`, `git log -S '<suspect code>'`. Ask the user only for what you cannot find, such as exact input data or environment.
+Look before asking. Read the code path. Only when the code alone does not explain the bug, check the recent history of the area: `git log --oneline -10 -- <files>`. Ask the user only for what you cannot find, such as exact input data or environment.
 
 ## 2. Reproduce first
 
@@ -41,7 +41,7 @@ Trace from the symptom to the cause. Explain it in at most three sentences:
 > **Cause**: the ratio divides by `stats.total`, which is 0 before the first sync.
 > **Why it slipped through**: no test covers an empty partner, and the type allows 0.
 
-Find the commit that introduced the bug with `git blame -L <from>,<to> <file>`, or `git log -S '<suspect code>'` if the lines moved. Name the layer that missed it in "Why it slipped through". If the behavior was introduced on purpose (read the commit message), tell the user before changing it.
+Name the layer that missed it in "Why it slipped through". If the code looks deliberate (a comment, a test that asserts it, or a commit message you already read), stop and ask the user before changing it.
 
 Name it when a fix would only patch the symptom: a null check, a try/catch, a retry, a default value placed where the bad value shows up, not where it is created. Prefer fixing the cause. If a symptom patch is the right call (a hotfix, or the cause sits in code you don't own), say so explicitly and note the follow-up.
 
@@ -53,21 +53,16 @@ Name it when a fix would only patch the symptom: a null check, a try/catch, a re
 
 ## 5. Prove it
 
-- The reproduction test now passes.
-- Related tests still pass. Run the tests for the touched module, not only the new one.
+- One shell call: the reproduction test, the tests of every file the fix touched, and the typecheck, chained with `&&`. Not the module's whole suite: CI owns the wide run.
 - For UI bugs, look at the screen again.
 
 ## 6. Siblings
 
-The same mistake often lives in more than one place. Search for the pattern: the same call, the same copy-pasted block, the same wrong assumption. List what you find with `file:line`. Fix those only if the user approves. They may belong in a separate change.
+The same mistake often lives in more than one place. One targeted search (`Grep`) for the same call or the same wrong assumption. List what it finds with `file:line`; do not open or fix them. The user decides; they may belong in a separate change.
 
-## 7. The user's side
+## 7. Record and guard
 
-If the bug reached end users, check what they saw: a raw error, a blank area, a silent failure? If that experience was poor, propose one small improvement, such as a clear error message or a designed empty state (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Keep it optional and separate from the fix.
-
-## 8. Record and guard
-
-Every escaped bug leaves a regression test (step 5) and one entry at the top of `.sensei/defects.md`, written by hand:
+Only for a bug that reached production (a bug found during development gets its regression test and nothing more): find the commit that brought it in with `git blame -L <from>,<to> <file>`, and add one entry at the top of `.sensei/defects.md`, written by hand:
 
 ```markdown
 ## YYYY-MM-DD: <symptom, one line>
@@ -76,20 +71,17 @@ Every escaped bug leaves a regression test (step 5) and one entry at the top of 
 - Regression test: <test name>
 ```
 
-If the cause is a pattern that can recur (the same wrong assumption in several places, a whole class of input), propose one guard beyond the regression test and add it only on the user's yes: a lint rule, an architecture test, an item in `.sensei/review.md` (the project's own review checklist, checked by every `/sensei:ship` look), or a principle in `.sensei/taste.md` for UI. The same bug class should not escape twice.
+For any bug, production or not: if the cause is a pattern that can recur (the same wrong assumption in several places, a whole class of input), propose one guard beyond the regression test in the close, and add it only on the user's yes: a lint rule, an architecture test, an item in `.sensei/review.md` (the project's own review checklist, checked by every `/sensei:ship` look), or a principle in `.sensei/taste.md` for UI. The same bug class should not escape twice.
 
-## 9. Wrap up
+## 8. Close
 
-Give a summary ready for the commit message or PR:
+At most eight lines, ready for the commit message:
 
 ```
-Symptom: ...
 Cause: ...
 Fix: ...
-Test: <test name>, fails before, passes after
-Introduced: <commit>, recorded in .sensei/defects.md
-Siblings: <none | list, fixed or not>
-Later: <refactors noticed, not done>
+Test: <test name>, red before, green after
+Siblings: <none | file:line, ...>
 ```
 
-Then: "`/sensei:ship` when you are ready to commit."
+Add `Recorded in .sensei/defects.md` only after step 7, and at most one line of suggestions: refactors noticed, or, when users saw a raw error or a blank area, one small improvement such as a clear error message (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Then: "`/sensei:ship` when you are ready to commit."
