@@ -22,6 +22,8 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.13.6**: tek seferlik render; sahte veride düşerse bırakılır, kapanış ekranın görülmediğini söyler, `ship` tekrar denemez.
+
 **0.13.5**: düzeltme dokunduğu dosyaların testini de koşar, `ship` tekrar koşmaz; `do` ve `craft` kapanışı en fazla sekiz satır.
 
 **0.13.4**: `do` zaten baktıysa ve sonra değişiklik yoksa `ship` bakmaz; sonda retro satırı yok.

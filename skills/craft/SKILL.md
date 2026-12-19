@@ -10,7 +10,7 @@ A new screen should come out "used", not just "working". Quality is set by the b
 
 Talk to the user in their language. The files below are in `references/`, next to this file.
 
-No line-ending checks. Never two files whose names differ only in case. Run nothing while building; at the end, the work's tests and any throwaway render chained with the typecheck by `&&`, one shell call; never `commands.test_fast` or the full suite. A fix reruns what failed plus the test of any file it touched.
+No line-ending checks. Never two files whose names differ only in case. Run nothing while building; at the end, the work's tests and any throwaway render chained with the typecheck by `&&`, one shell call; never `commands.test_fast` or the full suite. A fix reruns what failed plus the test of any file it touched. A render that fails on its fake data is dropped, not fixed.
 
 ## Modes
 
@@ -32,7 +32,7 @@ Do the work, then look at the screen once. No checklist passes, no scoring round
 1. **Understand**: for a new screen only, at most four questions in one batch, with your guesses filled in. A change asks nothing it can infer from the repo.
 2. **Reference**: build with the components, tokens and words of `.sensei/ui.md` and the neighbouring screens; do not invent a new style.
 3. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
-4. **Look once**: render the real parent screen (a throwaway test with faked data, a browser tool, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up) and read what the user would see. Fix what is broken; keep anything else as a suggestion for the close. At most two render runs: if the second still fails on the fake data rather than the screen, stop rendering and say so in the close.
+4. **Look once**: render the real parent screen (a throwaway test with faked data, a browser tool, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up) and read what the user would see. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
 
 ### Too much on screen
 

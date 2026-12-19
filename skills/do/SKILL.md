@@ -15,7 +15,7 @@ These hold in every flow below, craft and fix included.
 
 - Do not inspect or convert line endings: the editor keeps them.
 - Never give two files names that differ only in case (`AttentionGroup.tsx` next to `attentionGroup.ts`): pick another name for the second.
-- While building, run nothing. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns what failed plus the test of any file the fix touched, in the same call, so `ship` has nothing to rerun. Never `commands.test_fast` or the full suite: CI owns the wide run.
+- While building, run nothing. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns what failed plus the test of any file the fix touched, in the same call, so `ship` has nothing to rerun. A throwaway render that fails on its fake data rather than on the screen is deleted, not fixed: say "screen not seen" in the close. Never `commands.test_fast` or the full suite: CI owns the wide run.
 - Task list only for large work.
 
 ## Context, once
