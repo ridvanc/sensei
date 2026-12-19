@@ -322,9 +322,9 @@ HOOK_BLOCK_WS = re.compile(r"\n*%s start\n.*?%s end\n" % (TAG, TAG), re.S)
 
 
 def cmd_detect(_args):
-    """Best guess of repo commands. The setup skill confirms them with the user."""
+    """Best guess of the build and test commands. The setup skill confirms them with the user."""
     root = repo_root(".") or os.getcwd()
-    found = {"stack": [], "commands": {}, "checks": [], "notes": []}
+    found = {"stack": [], "commands": {}, "notes": []}
     ls = set(git(root, "ls-files").splitlines())
 
     def has(pattern):
@@ -346,7 +346,7 @@ def cmd_detect(_args):
         found["stack"].append("node:%s" % (sub or "."))
         found["notes"].append("%s scripts: %s" % (pkg, ", ".join(sorted(scripts))))
         prefix = "web_" if sub else ""
-        for key, names in (("test", ["test:unit", "test"]), ("lint", ["lint"]),
+        for key, names in (("test", ["test:unit", "test"]),
                            ("build", ["typecheck", "build"]), ("dev", ["dev", "start"])):
             for n in names:
                 if n in scripts:
@@ -357,13 +357,6 @@ def cmd_detect(_args):
         if runner:
             spec = "npx --no-install %s {files}" % runner
             found["commands"].setdefault(prefix + "test_files", {"run": spec, "cwd": sub} if sub else spec)
-        scope = (sub + "/") if sub else ""
-        globs = "%s*.ts,%s*.tsx" % (scope, scope)
-        check = {"glob": globs, "cwd": sub} if sub else {"glob": globs}
-        if "eslint" in deps:
-            found["checks"].append({**check, "run": "npx --no-install eslint {file}"})
-        elif has(os.path.join(sub, "tsconfig*.json") if sub else "tsconfig*.json"):
-            found["checks"].append({**check, "run": "npx --no-install tsc --noEmit -p ."})
 
     slns = has("*.sln") + has("*.slnx") + has("*/*.sln")
     if slns or has("*.csproj") or has("*/*.csproj") or has("*/*/*.csproj"):
@@ -380,12 +373,10 @@ def cmd_detect(_args):
         found["stack"].append("python")
         found["commands"].setdefault("test", "python3 -m pytest -q")
         found["commands"].setdefault("test_files", "python3 -m pytest -q {files}")
-        found["checks"].append({"glob": "*.py", "run": "python3 -m py_compile {file}"})
     if "go.mod" in ls:
         found["stack"].append("go")
         found["commands"].setdefault("test", "go test ./...")
         found["commands"].setdefault("test_files", "go test {dirs}")
-        found["checks"].append({"glob": "*.go", "run": "gofmt -l {file} | (! grep .)"})
     if "Cargo.toml" in ls:
         found["stack"].append("rust")
         found["commands"].setdefault("test", "cargo test")

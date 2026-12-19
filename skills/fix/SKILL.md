@@ -76,7 +76,7 @@ Every escaped bug leaves a regression test (step 5) and one entry at the top of 
 - Regression test: <test name>
 ```
 
-If the cause is a pattern that can recur (the same wrong assumption in several places, a whole class of input), propose one guard beyond the regression test and add it only on the user's yes: a lint rule, an architecture test, an item in `.sensei/review.md` (the project's own review checklist, read by every `/sensei:ship` review), a principle in `.sensei/taste.md` for UI, or a `checks` entry in `.sensei/config.json`. The same bug class should not escape twice.
+If the cause is a pattern that can recur (the same wrong assumption in several places, a whole class of input), propose one guard beyond the regression test and add it only on the user's yes: a lint rule, an architecture test, an item in `.sensei/review.md` (the project's own review checklist, checked by every `/sensei:ship` look), or a principle in `.sensei/taste.md` for UI. The same bug class should not escape twice.
 
 ## 9. Wrap up
 

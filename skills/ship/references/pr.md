@@ -1,6 +1,6 @@
 # PR description
 
-Draft it, ready to paste. Fill "What and why" from the task card, "Risk" from the review's blast radius, and "How to test" from the commands that ran:
+Draft it, ready to paste. Fill "What and why" from the request and the diff, "Risk" from the callers of what changed, and "How to test" from the commands that ran:
 
 ```markdown
 ## What and why
