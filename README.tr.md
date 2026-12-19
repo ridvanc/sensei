@@ -22,6 +22,8 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.13.5**: düzeltme dokunduğu dosyaların testini de koşar, `ship` tekrar koşmaz; `do` ve `craft` kapanışı en fazla sekiz satır.
+
 **0.13.4**: `do` zaten baktıysa ve sonra değişiklik yoksa `ship` bakmaz; sonda retro satırı yok.
 
 **0.13.3**: bütün akışların kuralları `do` ve `craft`'ın en üstünde; ekran işi de onlara uyar.

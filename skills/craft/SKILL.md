@@ -10,7 +10,7 @@ A new screen should come out "used", not just "working". Quality is set by the b
 
 Talk to the user in their language. The files below are in `references/`, next to this file.
 
-No line-ending checks. Never two files whose names differ only in case. Run nothing while building; at the end, the work's tests and any throwaway render chained with the typecheck by `&&`, one shell call; never `commands.test_fast` or the full suite.
+No line-ending checks. Never two files whose names differ only in case. Run nothing while building; at the end, the work's tests and any throwaway render chained with the typecheck by `&&`, one shell call; never `commands.test_fast` or the full suite. A fix reruns what failed plus the test of any file it touched.
 
 ## Modes
 
@@ -48,4 +48,4 @@ When the request is that a screen is crowded, or that its alerts, banners or not
 
 ## Close
 
-One line with what the screen shows now, up to three suggestions, then point to `/sensei:ship`.
+One line with what the screen shows now, up to three suggestions, then point to `/sensei:ship`. At most eight lines in all; no list of new strings or changed files.

@@ -15,7 +15,7 @@ These hold in every flow below, craft and fix included.
 
 - Do not inspect or convert line endings: the editor keeps them.
 - Never give two files names that differ only in case (`AttentionGroup.tsx` next to `attentionGroup.ts`): pick another name for the second.
-- While building, run nothing. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns only what failed. Never `commands.test_fast` or the full suite: CI owns the wide run.
+- While building, run nothing. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns what failed plus the test of any file the fix touched, in the same call, so `ship` has nothing to rerun. Never `commands.test_fast` or the full suite: CI owns the wide run.
 - Task list only for large work.
 
 ## Context, once
@@ -97,7 +97,7 @@ When the user corrects how you work and the correction would apply to anyone in 
 
 ## 6. Close
 
-Do not start another flow unasked. End with:
+Do not start another flow unasked. At most eight lines in all; assumptions only the ones the user may want to change, one short line each. End with:
 
 - what changed and how it was verified, in one or two lines;
 - at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);

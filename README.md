@@ -20,6 +20,8 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.13.5**: a fix reruns the tests of the files it touched, so `ship` reruns nothing; the close of `do` and `craft` is at most eight lines.
+
 **0.13.4**: `ship` skips its look when `do` already looked with no edit since, and ends with no retro line.
 
 **0.13.3**: the rules for every flow sit at the top of `do` and `craft`, so screen work follows them too.
