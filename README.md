@@ -152,6 +152,10 @@ Run `/sensei:setup cleanup` first if you used 0.12 or older, then:
 rm -rf ~/.claude/sensei
 ```
 
+## Developing sensei
+
+The eval suite in `evals/` runs with Claude Code's own `claude plugin eval`; `python3 scripts/eval.py` runs it in one command and records the scores, turns and seconds per case in `evals/RESULTS.md`, one history line per run. The `speed` cases (`--tag speed`) fail when a small fix starts taking more turns, reads or a task list. Run it before a release and commit `RESULTS.md` with the change. Each run calls the model on your account.
+
 ## FAQ
 
 **Does sensei check my work automatically?**

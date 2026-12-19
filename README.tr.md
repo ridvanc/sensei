@@ -152,6 +152,10 @@ Git hook'larından sadece `# sensei-gate` bloklarını çıkarır (kendi hook'la
 rm -rf ~/.claude/sensei
 ```
 
+## sensei geliştirmek
+
+`evals/` içindeki eval suite Claude Code'un kendi `claude plugin eval`'i ile koşar; `python3 scripts/eval.py` tek komutta koşturur ve her case'in skorunu, tur sayısını ve süresini `evals/RESULTS.md`'ye, her koşu için bir geçmiş satırıyla yazar. `speed` case'leri (`--tag speed`) küçük bir düzeltme daha fazla tur, okuma ya da task list'e kaymaya başlayınca kırmızı olur. Sürüm öncesi koştur ve `RESULTS.md`'yi değişiklikle birlikte commit'le. Her koşu modeli senin hesabınla çağırır.
+
 ## SSS
 
 **sensei işimi otomatik kontrol ediyor mu?**

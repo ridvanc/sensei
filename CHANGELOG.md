@@ -6,6 +6,7 @@
 - `/sensei:setup` asks for the build and test-files commands only; status is plain git and file checks.
 - `do` and `ship` read `## Extends` and the main worktree's `.sensei/` themselves.
 - README rewritten for what sensei does today; release notes moved here.
+- `scripts/eval.py` runs the eval suite and keeps scores, turns and seconds per case in `evals/RESULTS.md`. New `speed` cases fail when a typo or a one-line bug fix starts taking more turns, reads or a task list. Development only: the skills never call it.
 
 **0.13.6**: one throwaway render; if it fails on fake data it is dropped and the close says the screen was not seen, and `ship` does not retry.
 
