@@ -64,7 +64,8 @@ async function gateLine($: EngineInterface): Promise<string> {
     resting -= 1
     return ''
   }
-  for (const cmd of python ? [python] : PYTHONS) {
+  const own = env.SENSEI_PYTHON ? [[env.SENSEI_PYTHON]] : []
+  for (const cmd of python ? [python] : [...own, ...PYTHONS]) {
     try {
       const ran = await $.process.run([...cmd, gate, 'statusline', '--quiet-off'], {
         stdin,

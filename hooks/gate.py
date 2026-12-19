@@ -108,9 +108,49 @@ def git(root, *args, env=None, check=False):
     return out if p.returncode == 0 else ""
 
 
+_ROOTS = {}
+
+
+def find_root(cwd):
+    if any(os.environ.get(k) for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CEILING_DIRECTORIES")):
+        return None
+    start = os.path.abspath(cwd)
+    real = os.path.realpath(start)
+    if os.name == "nt" and os.path.normcase(real) != os.path.normcase(start):
+        return None
+    d = real
+    while True:
+        if os.path.basename(d) == ".git":
+            return None
+        dot = os.path.join(d, ".git")
+        if os.path.isdir(dot):
+            if os.path.isfile(os.path.join(dot, "HEAD")):
+                return d.replace("\\", "/") if os.name == "nt" else d
+            return None
+        if os.path.isfile(dot):
+            try:
+                with open(dot, encoding="utf-8") as f:
+                    ok = f.read(8) == "gitdir: "
+            except OSError:
+                ok = False
+            return (d.replace("\\", "/") if os.name == "nt" else d) if ok else None
+        parent = os.path.dirname(d)
+        if parent == d:
+            return ""
+        d = parent
+
+
 def repo_root(cwd):
-    top = git(cwd or ".", "rev-parse", "--show-toplevel").strip()
-    return top or None
+    cwd = cwd or "."
+    key = os.path.abspath(cwd)
+    if key in _ROOTS:
+        return _ROOTS[key]
+    top = find_root(cwd)
+    if top is None:
+        top = git(cwd, "rev-parse", "--show-toplevel").strip()
+    top = top or None
+    _ROOTS[key] = top
+    return top
 
 
 def config_root(root):
@@ -2557,11 +2597,81 @@ def record_edits(st, sid, inp, owned, touched):
             have.extend(rel for rel in touched if rel not in have)
 
 
+VERIFY_WORDS = re.compile(r"\b(?:tsc|typecheck|type-check|vitest|jest|eslint|pytest|ruff|mypy|"
+                          r"dotnet\s+(?:build|test)|mvn\s+(?:test|verify)|cargo\s+(?:test|build|check|clippy)|"
+                          r"go\s+(?:test|vet|build)|(?:npm|pnpm|yarn)(?:\s+run)?\s+(?:test|lint|build)\S*)\b")
+REPEAT_KEEP = 40
+
+
+def verify_segments(command, cfg):
+    known = set()
+    for spec in ((cfg or {}).get("commands") or {}).values():
+        try:
+            known.add(re.sub(r"\s+", " ", command_spec(spec)[0]).strip())
+        except Exception:
+            pass
+    found = []
+    for seg in re.split(r"&&|\|\||;|\n", command):
+        seg = re.split(r"(?<!\|)\|(?!\|)", seg)[0]
+        seg = re.sub(r"\s*\d?>&\d|\s*\d?>>?\s*\S+", "", seg)
+        seg = re.sub(r"\s+", " ", seg).strip()
+        if not seg:
+            continue
+        if re.match(r"(?i)(?:cd|pushd|popd|set-location|push-location|sl)\b", seg):
+            return []
+        if "gate.py" in seg or "--watch" in seg or re.search(r"\b%s=1\b" % SKIP_ENV, seg):
+            continue
+        if seg in known or VERIFY_WORDS.search(seg):
+            found.append(seg)
+    return found
+
+
+def repeat_guard(inp):
+    sid = current_session(inp)
+    command = (inp.get("tool_input") or {}).get("command") or ""
+    if not sid or not command or skipping():
+        return None
+    root = repo_root(inp.get("cwd") or os.getcwd())
+    if not root or not os.path.isfile(config_path(root)):
+        return None
+    cfg = load_config(root)
+    if not cfg or (cfg.get("gates") or {}).get("repeat") is False:
+        return None
+    segs = verify_segments(command, cfg)
+    if not segs:
+        return None
+    tree = fingerprint(root)
+    if not tree:
+        return None
+    with updating_state(root) as st:
+        rec = session_rec(st, sid, inp)
+        runs = rec.get("checks_ran")
+        runs = runs if isinstance(runs, dict) else {}
+        if all((runs.get(seg) or {}).get("tree") == tree for seg in segs):
+            mins = max(0, int((time.time() - min(runs[seg].get("at", 0) for seg in segs)) / 60))
+            return ("sensei: `%s` already ran in this session on this exact tree (%d min ago) and nothing has "
+                    "changed since, so it would print the same result. Use that output. Change the code first, "
+                    "or, for a flaky run, prefix the command with %s=1." % ("`, `".join(segs), mins, SKIP_ENV))
+        now = int(time.time())
+        for seg in segs:
+            runs[seg] = {"tree": tree, "at": now}
+        if len(runs) > REPEAT_KEEP:
+            for old in sorted(runs, key=lambda k: (runs[k] or {}).get("at", 0))[:len(runs) - REPEAT_KEEP]:
+                del runs[old]
+        rec["checks_ran"] = runs
+    return None
+
+
 def cmd_pre_bash(inp):
     try:
         reason = bash_guard(inp)
     except Exception:  # the guard keeps sessions apart; it must never stand in a command's way by failing
         reason = None
+    if not reason:
+        try:
+            reason = repeat_guard(inp)
+        except Exception:
+            reason = None
     if reason:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": reason}}))
@@ -2953,7 +3063,7 @@ if PREVIOUS:
         bash = git_bash() if os.name == "nt" else None
         p = subprocess.run([bash, "-c", PREVIOUS] if bash else PREVIOUS, shell=not bash, input=data,
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3)
-        prev = p.stdout.decode("utf-8", "replace").rstrip("\\n")
+        prev = p.stdout.decode("utf-8", "replace").rstrip("\\r\\n")
         if prev.strip():
             out.append(prev)
     except Exception:
@@ -2967,7 +3077,7 @@ if cands:
     try:
         args = [sys.executable, max(cands, key=version), "statusline"] + (["--quiet-off"] if PREVIOUS else [])
         p = subprocess.run(args, input=data, stdout=subprocess.PIPE, timeout=5)
-        line = p.stdout.decode("utf-8", "replace").strip("\\n")
+        line = p.stdout.decode("utf-8", "replace").strip("\\r\\n")
     except Exception:
         line = "sensei"
 elif not PREVIOUS:
@@ -2975,7 +3085,8 @@ elif not PREVIOUS:
 if line:
     out.append(line)
 sep = "\\n" if out and "\\n" in out[0] else " \\u2502 "
-sys.stdout.write(sep.join(out) + "\\n")
+sys.stdout.buffer.write((sep.join(out) + "\\n").encode("utf-8"))
+sys.stdout.flush()
 '''
 
 
@@ -3011,7 +3122,7 @@ TASK_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"  # without it the terminal CLI has no
 STATUS_REFRESH = 5
 # What an installed status line has. Bump it when an install needs something new: the next session
 # start brings an older install up to it once (upgrade_statusline).
-STATUSLINE_VERSION = 1
+STATUSLINE_VERSION = 2
 
 
 def launcher_text(previous):

@@ -22,6 +22,11 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.4**: daha hızlı hook'lar, tekrar eden kontrol yok.
+- Hook'lar depoyu bulmak için artık git başlatmıyor: her biri yaklaşık iki kat hızlı, ve her araç çağrısı iki hook çalıştırır. Hızlı açılan bir Python için `SENSEI_PYTHON`'ı (`~/.claude/settings.json` içinde `env`) ayarla, örneğin Windows'ta Microsoft Store yerine python.org kurulumu: hook'lar ve masaüstü durum çubuğu onu kullanır.
+- Oturumun aynı, değişmemiş ağaçta zaten koştuğu bir kontrol (typecheck, lint, test) önceki çıktıyı göstererek reddedilir: aynı sonucu tekrar basardı. Önce kodu değiştir, ya da kararsız bir koşu için komutun başına `SENSEI_SKIP=1` ekle. `"gates": {"repeat": false}` kapatır.
+- Terminal durum satırı UTF-8 olmayan Windows konsolunda çalışır, ve önceden var olan bir durum satırını fazladan ayırıcı olmadan korur.
+
 **0.12.3**: güncellemeden sonra çalıştırılacak bir şey yok.
 - Eski bir sensei'nin kurduğu durum satırı sonraki oturum açılışında bir kez güncellenir; banner neyin değiştiğini söyler (0.12.0'dan: 5 saniyelik yenileme, Windows'ta ileri eğik çizgiler). Sonradan değiştirdiğin ayar senin bıraktığın gibi kalır.
 - `/sensei:setup`, durum satırı zaten kurulu olsa da odak görünümünü sorar.

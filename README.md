@@ -20,6 +20,11 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.4**: faster hooks, no repeated checks.
+- Hooks no longer start git to find the repository: each one runs about twice as fast, and a tool call pays for two of them. Set `SENSEI_PYTHON` (in `env` of `~/.claude/settings.json`) to a Python that starts fast, for example a python.org install instead of the Microsoft Store one on Windows: the hooks and the desktop status bar use it.
+- A check the session already ran on the same, unchanged tree (typecheck, lint, a test run) is refused with a pointer to the earlier output: it would only print the same result again. Change the code first, or prefix the command with `SENSEI_SKIP=1` for a flaky run. `"gates": {"repeat": false}` turns it off.
+- The terminal status line works on a Windows console that is not UTF-8, and keeps a status line you had before without a stray separator.
+
 **0.12.3**: nothing to run after an update.
 - A status line an older sensei installed is brought up to date at the next session start, once, and the banner says what changed (from 0.12.0: the 5-second refresh, and on Windows the forward slashes). A setting you change afterwards stays as you set it.
 - `/sensei:setup` asks about focus view even where the status line is already set up.

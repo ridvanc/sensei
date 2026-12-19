@@ -452,6 +452,19 @@ class StatusLine(unittest.TestCase):
         gate.save_state(r.root, {"running": {str(os.getpid()): {"what": "test_fast", "since": 0}}})
         self.assertIn("⏳ tests running", self.line(r, A))
 
+    def test_launcher_writes_utf8_to_a_legacy_console_pipe(self):
+        r = two_sessions()
+        launcher = os.path.join(r.root, ".launcher", "statusline.py")
+        os.makedirs(os.path.dirname(launcher))
+        with open(launcher, "w", encoding="utf-8") as f:
+            f.write(gate.launcher_text(None))
+        env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "NO_COLOR": "1"}
+        p = subprocess.run([sys.executable, launcher], cwd=r.root, env=env, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE,
+                           input=json.dumps({"session_id": A, "workspace": {"current_dir": r.root}}).encode())
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        self.assertTrue(p.stdout.decode("utf-8").startswith("🥋 sensei"), p.stdout)
+
     def test_install_turns_on_the_task_list_and_remove_takes_back_only_that(self):
         r = two_sessions()
         home = os.path.join(r.root, ".home", "user")
@@ -680,6 +693,30 @@ class Focus(unittest.TestCase):
         self.assertEqual(json.loads(self.read(self.win)), {"claudeCode.focusView": True})
         self.r.tool("focus", "--remove", **self.env)
         self.assertEqual(json.loads(self.read(self.win)), {})
+
+
+class RepeatedChecks(unittest.TestCase):
+    def test_same_check_on_same_tree_is_refused_once_it_ran(self):
+        r = two_sessions()
+        self.assertEqual(r.bash_check(A, "npm run typecheck 2>&1 | tail -3"), "")
+        why = r.bash_check(A, "npm run typecheck 2>&1 | tail -20")
+        self.assertIn("already ran in this session on this exact tree", why)
+        self.assertIn("npm run typecheck", why)
+
+    def test_a_change_lets_it_run_again(self):
+        r = two_sessions()
+        r.bash_check(A, "npx vitest run src/a.test.ts")
+        r.write("src/app.py", "x = 3\n")
+        self.assertEqual(r.bash_check(A, "npx vitest run src/a.test.ts"), "")
+
+    def test_other_sessions_skip_and_new_checks_run(self):
+        r = two_sessions()
+        r.bash_check(A, "npx eslint src")
+        self.assertEqual(r.bash_check(B, "npx eslint src"), "")
+        self.assertEqual(r.bash_check(A, "SENSEI_SKIP=1 npx eslint src"), "")
+        self.assertEqual(r.bash_check(A, "npx eslint src && npx vitest run"), "")
+        self.assertEqual(r.bash_check(A, "ls src && git status"), "")
+        self.assertEqual(r.bash_check(A, "cd ../other && npx eslint src"), "")
 
 
 if __name__ == "__main__":
