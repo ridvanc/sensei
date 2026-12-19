@@ -4,12 +4,12 @@
 
 ## 1. Gather (scripts, no exploration)
 
-- `python3 <GATE> status`: setup, task card, unverified files, last green run, git hooks, 30-day commit counts; when there are any, `config_problems`, `git_hooks_outdated`, `fast_test_seconds`, `flaky_30d`, `test_leftovers`, `changed_during_test` and `other_sessions`.
-- `python3 <GATE> report`: the last 7 days of gate blocks, skips and false positives.
-- `python3 <GATE> metrics`: the last 30 days of work, verified rate, escaped bugs and tokens per piece of work.
-- Does `~/.claude/sensei/profile.md` exist? Read only its `coach_mode`.
-- Last 5 lines of `~/.claude/sensei/journal.md`, if it exists.
-- `git status --short | head -20`.
+One command, nothing else: `GATE dashboard`. Its JSON has:
+
+- `status`: setup, task card, unverified files, last green run, git hooks, 30-day commit counts; when there are any, `config_problems`, `git_hooks_outdated`, `fast_test_seconds`, `flaky_30d`, `test_leftovers`, `changed_during_test` and `other_sessions`.
+- `report`: the last 7 days of gate blocks, skips and false positives.
+- `metrics`: the last 30 days of work, verified rate, escaped bugs and tokens per piece of work.
+- `profile` (does `~/.claude/sensei/profile.md` exist), `coach_mode`, `journal` (its last 5 lines) and `git_status` (up to 20 lines).
 
 ## 2. Show
 
@@ -21,7 +21,7 @@ In a code block, so the columns line up. Icons only where shown; ✅ for good, �
 ⚙️ Config    ⚠️ <first config problem>, only when there is one
 ⏱️ Fast test ~<fast_test_seconds>s · <flaky_30d> flaky runs · leftovers <test_leftovers>, only the parts that have data
 📋 Now       <task card intent, or "no task card">
-✏️ Unverified <files changed since the last green run, or ✅ none>
+✏️ Unverified <how many files changed since the last green run, or ✅ none>
 👥 Sessions  <other_sessions>, only when there are any
 📊 30 days   <gated> gated · <skipped> skipped · <ungated> ungated commits  <bar>
 🚧 7 days    <blocks> blocks · <skips> skips · <false positives> false positives
@@ -47,7 +47,7 @@ Exactly one, the first that applies, with the reason in one line:
 2. `config_problems`: fix `.sensei/config.json` first; a value that does not fit is ignored, a file that does not parse turns every gate off.
 2b. No profile: `/sensei:setup` (it starts with the profile).
 3. Unverified files or uncommitted work: `/sensei:ship`. With `other_sessions`, also suggest a worktree for the next separate task (`claude -w <name>`).
-4. Ungated or skipped commits are over a third of the last 30 days: say so; suggest installing the git hooks (`python3 <GATE> install-git-hooks`) or asking why skips happen.
+4. Ungated or skipped commits are over a third of the last 30 days: say so; suggest installing the git hooks (`GATE install-git-hooks`) or asking why skips happen.
 4b. `flaky_30d` is 2 or more: the fast test is flaky; suggest `/sensei:do fix the flaky test` before more work, since a flaky gate teaches everyone to skip it. `test_leftovers`: suggest adding them to `.gitignore`.
 5. No audit, or an audit older than 30 days: `/sensei:do audit this repo`.
 5b. `project_map` is `missing`: `/sensei:setup map` (~1 min); `stale`: fix the lines `GATE map --check` lists.

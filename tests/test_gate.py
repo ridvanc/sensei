@@ -141,7 +141,7 @@ class Stop(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         msg = json.loads(out)  # no decision, no context: nothing for the model to read
         self.assertEqual(list(msg), ["systemMessage"])
-        self.assertIn("✅ fast tests green", msg["systemMessage"])
+        self.assertIn("✅ tests green", msg["systemMessage"])
         self.assertEqual(r.hook("stop", {}), (0, "", ""))  # a tree already green says nothing
         st = r.state()
         self.assertEqual(st["touched"], [])

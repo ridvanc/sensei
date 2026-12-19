@@ -287,6 +287,18 @@ class PlanLate(unittest.TestCase):
         self.assertEqual(self.note(out), "")
 
 
+class Dashboard(unittest.TestCase):
+    def test_one_call_has_everything_the_status_view_shows(self):
+        r = two_sessions()
+        code, out, _ = r.tool("dashboard")
+        self.assertEqual(code, 0)
+        board = json.loads(out)
+        for key in ("status", "report", "metrics", "profile", "coach_mode", "journal", "git_status"):
+            self.assertIn(key, board)
+        self.assertTrue(board["status"]["setup"])
+        self.assertIsInstance(board["git_status"], list)
+
+
 class PlanNudge(unittest.TestCase):
     def nudge(self, r, prompt):
         out = r.hook("prompt", {"session_id": A, "prompt": prompt})[1]
@@ -336,7 +348,7 @@ class StopPerSession(unittest.TestCase):
         r = two_sessions()
         r.edit_as(A, "src/invoice.py", "x = 1\n")
         r.edit_as(B, "src/login.py", "y = 1\n")
-        self.assertIn("1 file verified", json.loads(r.hook("stop", r.payload(A))[1])["systemMessage"])
+        self.assertIn("✅ tests green", json.loads(r.hook("stop", r.payload(A))[1])["systemMessage"])
         self.assertEqual(r.hook("stop", r.payload(B)), (0, "", ""))  # B's file was in that green tree
 
 
@@ -393,14 +405,16 @@ class StatusLine(unittest.TestCase):
     def test_states(self):
         r = two_sessions()
         self.assertEqual(self.line(Repo()), "🥋 sensei off")
-        self.assertIn("✏️ 1 to verify", (r.edit_as(A, "src/invoice.py", "x = 1\n"), self.line(r, A))[1])
+        line = (r.edit_as(A, "src/invoice.py", "x = 1\n"), self.line(r, A))[1]
+        self.assertNotIn("invoice.py", line)  # no single files, no counts: progress and the tests only
+        self.assertNotIn("✅", line)
         r.hook("stop", r.payload(A))
         line = self.line(r, A, model={"display_name": "Opus"})
-        self.assertIn("✅ verified just now", line)
+        self.assertIn("✅ tests green", line)
         self.assertTrue(line.startswith("🥋 sensei │"), line)
         self.assertNotIn("Opus", line)  # sensei's part only: short enough next to the user's own line
         r.edit_as(B, "src/login.py", "y = 1\n")
-        self.assertIn("👥 1 more session here", self.line(r, A))
+        self.assertIn("👥 +1 session", self.line(r, A))
         r.edit_as(A, ".sensei/now/main.md", "# Task\nIntent: invoice export for accountants\n")
         self.assertIn("📋 invoice export for accountants", self.line(r, A))
 
@@ -413,12 +427,12 @@ class StatusLine(unittest.TestCase):
         os.remove(os.path.join(r.root, "RAN"))
         self.assertEqual(r.hook("stop", r.payload(A)), (0, "", ""))
         self.assertFalse(os.path.exists(os.path.join(r.root, "RAN")))  # no second run
-        self.assertIn("✅ verified", self.line(r, A))
+        self.assertIn("✅ tests green", self.line(r, A))
 
     def test_running_tests_show(self):
         r = two_sessions()
         gate.save_state(r.root, {"running": {str(os.getpid()): {"what": "test_fast", "since": 0}}})
-        self.assertIn("⏳ test_fast", self.line(r, A))
+        self.assertIn("⏳ tests running", self.line(r, A))
 
     def test_install_keeps_a_status_line_the_user_has(self):
         r = two_sessions()

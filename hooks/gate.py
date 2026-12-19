@@ -28,6 +28,7 @@ One script, many entry points:
     metrics [--days N]  work, verified rate, escaped bugs (gated/ungated), tokens per work
     report [--days N]   dogfood report: commits by trailer, blocks, skips, false positives
     status              gate state and 30-day trailer counts
+    dashboard           status, report and metrics with coach mode, journal and git status, in one call
     retro               facts for the retro at the end of /sensei:ship (--ref <commit>); --log appends to the journal once
     map                 draft project map (--write: .sensei/project.md if missing; --check: stale?)
     context "<task>"    which files to read for a task: matches, direct deps, tests, pattern refs
@@ -1449,10 +1450,8 @@ def status_banner(st, sid, intent="", others=0):
     pending = turn_touched(st, sid)
     if st.get("unverified"):
         parts.append("⚠️ unverified: %s" % short(st["unverified"].get("reason") or "", 40))
-    elif pending:
-        parts.append("✏️ %d file%s to verify" % (len(pending), "" if len(pending) == 1 else "s"))
-    elif green.get("ts"):
-        parts.append("✅ verified %s" % ago(green["ts"]))
+    elif green.get("ts") and not pending:
+        parts.append("✅ tests green %s" % ago(green["ts"]))
     if intent:
         parts.append("📋 " + short(intent, 48))
     if others:
@@ -1758,10 +1757,8 @@ def cmd_stop(inp, agent=False):
                     if isinstance(rec, dict):
                         rec.pop("touched", None)
         elif status == "green" and info.get("ran") and not agent:
-            n = len(touched)
-            msg = {"systemMessage": "🥋 sensei ✅ %s green in %s · %d file%s verified"
-                                    % ("new tests" if files_spec else "fast tests", duration(info["secs"]),
-                                       n, "" if n == 1 else "s")}
+            msg = {"systemMessage": "🥋 sensei ✅ %s green in %s"
+                                    % ("new tests" if files_spec else "tests", duration(info["secs"]))}
     if msg:
         print(json.dumps(msg, ensure_ascii=False))
     return 0
@@ -2848,30 +2845,28 @@ def status_line(inp, quiet_off=False):
         return paint("🥋 sensei ⚠️ .sensei/config.json is broken: gates off", "33")
     st = load_state(root)
     sid = current_session(inp)
+    # Kept short on purpose: progress first, one word on the tests, nothing about single files.
     parts = [paint("🥋 sensei", "1;36")]
-    intent = card_intent(task_card(root, st, sid)[0])
     plan = plan_progress(sid)
-    if intent:
-        parts.append("📋 " + short(intent, 28 if plan else 40))
     if plan:
         parts.append(plan)
+    else:
+        intent = card_intent(task_card(root, st, sid)[0])
+        if intent:
+            parts.append("📋 " + short(intent, 40))
     running = [v for k, v in (st.get("running") or {}).items() if isinstance(v, dict) and pid_alive(k)]
-    pending = turn_touched(st, sid)
     green = st.get("green") or {}
     if running:
-        parts.append(paint("⏳ %s %s" % (running[0].get("what", "tests"),
-                                         duration(time.time() - running[0].get("since", time.time()))), "33"))
+        parts.append(paint("⏳ tests running", "33"))
     elif st.get("unverified"):
-        parts.append(paint("⚠️ unverified: %s" % short(st["unverified"].get("reason") or "", 30), "33"))
-    elif pending:
-        parts.append(paint("✏️ %d to verify" % len(pending), "33"))
-    elif green.get("ts"):
-        parts.append(paint("✅ verified %s" % ago(green["ts"]), "32"))
+        parts.append(paint("⚠️ unverified", "33"))
+    elif green.get("ts") and not turn_touched(st, sid):
+        parts.append(paint("✅ tests green", "32"))
     now = time.time()
     others = {k for k, rec in (st.get("sessions") or {}).items()
               if k != sid and session_alive(rec, now) and rec.get("files") and now - rec.get("seen", 0) < 7200}
     if others:
-        parts.append(paint("👥 %d more session%s here" % (len(others), "" if len(others) == 1 else "s"), "35"))
+        parts.append(paint("👥 +%d session%s" % (len(others), "" if len(others) == 1 else "s"), "35"))
     return " │ ".join(parts)
 
 
@@ -3625,6 +3620,37 @@ def context_split(by_ctx):
     return out or None
 
 
+def cmd_dashboard(_args):
+    """Everything `/sensei:do` with no request shows, in one command: one tool call and no shell
+    chain for Claude Code to ask permission about."""
+    import io
+    out = {}
+    for key, fn in (("status", cmd_status), ("report", cmd_report), ("metrics", cmd_metrics)):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            fn([])
+        try:
+            out[key] = json.loads(buf.getvalue() or "null")
+        except ValueError:
+            out[key] = buf.getvalue().strip()
+    home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+    out["profile"] = os.path.isfile(os.path.join(home, "profile.md"))
+    out["coach_mode"] = None
+    if out["profile"]:
+        with open(os.path.join(home, "profile.md"), encoding="utf-8", errors="replace") as f:
+            hit = next((line for line in f if "coach_mode" in line), "")
+        out["coach_mode"] = hit.split(":", 1)[-1].strip(" `*\n") or None
+    try:
+        with open(os.path.join(home, "journal.md"), encoding="utf-8", errors="replace") as f:
+            out["journal"] = [line.rstrip("\n") for line in f.readlines()[-5:]]
+    except OSError:
+        out["journal"] = []
+    root = repo_root(".")
+    out["git_status"] = git(root, "status", "--short").splitlines()[:20] if root else []
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0
+
+
 def cmd_metrics(args):
     """Last N days: work done, how much was verified, escaped bugs, tokens per piece of work."""
     root = repo_root(".")
@@ -4220,6 +4246,7 @@ TOOLS = {
     "git-prepare-msg": cmd_git_prepare_msg,
     "mark-review": cmd_mark_review,
     "status": cmd_status,
+    "dashboard": cmd_dashboard,
     "mine": cmd_mine,
     "statusline": cmd_statusline,
     "claim": cmd_claim,

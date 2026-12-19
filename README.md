@@ -23,7 +23,7 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 **0.12.0**: several Claude sessions in one checkout, and a view of the work while it runs.
 - Parallel sessions: sensei knows which session edited which file. A session can't edit another session's uncommitted file: the edit is refused with who holds it and since when, and `gate.py claim <file>` hands it over on your word. The end-of-turn tests run only for a session that changed something, and a red caused by another session's files is named, not "fixed". The commit gate refuses another session's staged files; a session commits its own verified files even while another session's work is red (`Sensei-Verified: build,test,carried`). `gate.py mine` tells `ship` what to stage. Shell commands count too: what a command changes is that session's edit, a command that writes another session's file (`sed -i`, a redirect, an inline script) or would throw away everyone's uncommitted work (`git stash`, `reset --hard`, `checkout .`, a branch switch) is refused, and a change one makes anyway is named. Task cards are per session on a shared branch. At session start Claude hears what the other session works on and suggests a worktree for separate work. A session that ends frees its files. `"gates": {"sessions": false}` turns it off.
 - Plan first: with each request Claude is reminded to put work with more than one step in its task list before the first change, then go straight on (about 45 tokens a request; `"gates": {"plan": false}` turns it off). If files change and the task list was not touched, Claude hears it once more for that request. A note given once at session start was not enough in live runs.
-- Status line: `gate.py statusline --install` (setup offers it) shows the task, the plan as a percent bar with the current step, tests running or green, files still to verify and other sessions. It never replaces a status line you have: `--install --combine` shows sensei's part after yours, and `--remove` puts yours back.
+- Status line: `gate.py statusline --install` (setup offers it) shows the plan as a percent bar with the current step (the task when there is no plan), one word on the tests (⏳ running, ✅ green, ⚠️ unverified) and other sessions; nothing about single files. It never replaces a status line you have: `--install --combine` shows sensei's part after yours, and `--remove` puts yours back.
 - Visible gates: a session banner, a ✅ line when a turn's tests pass, ❌ when they send work back, and an icon dashboard for `/sensei:do`. All of it is for you and costs no model tokens.
 - Fix: `"gates": {"edit": false}` no longer turns off the end-of-turn tests too.
 
@@ -225,13 +225,13 @@ Separate tasks still belong in separate worktrees: `claude -w <name>`, or ask Cl
 
 ### What you see while it works
 
-- Session start: `🥋 sensei · 🛡️ gates on · ✅ verified 3m ago · 📋 <task> · 👥 1 other session here`.
+- Session start: `🥋 sensei · 🛡️ gates on · ✅ tests green 3m ago · 📋 <task> · 👥 1 other session here`.
 - Plan: work with more than one step starts with a plan in Claude's task list and goes straight on. The status line shows it as a percent bar.
-- After a turn: `🥋 sensei ✅ fast tests green in 12s · 3 files verified`, or `❌ tests red: sent back to Claude to fix (try 1 of 2)`.
+- After a turn: `🥋 sensei ✅ tests green in 12s`, or `❌ tests red: sent back to Claude to fix (try 1 of 2)`.
 - Claude Code's status line in the terminal, from `/sensei:setup` or `gate.py statusline --install` (`--combine` when you already have one: sensei's part comes after yours):
 
 ```
-🥋 sensei │ 📋 invoice export for accountants │ ███░░░░░ 40% Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here
+🥋 sensei │ ███░░░░░ 40% Writing the tests │ ⏳ tests running │ 👥 +1 session
 ```
 
 These lines are for you; they cost no model tokens.
