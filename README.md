@@ -20,6 +20,8 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.13.4**: `ship` skips its look when `do` already looked with no edit since, and ends with no retro line.
+
 **0.13.3**: the rules for every flow sit at the top of `do` and `craft`, so screen work follows them too.
 
 **0.13.2**: fewer turns.

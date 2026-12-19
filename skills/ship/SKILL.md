@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Finish the current work - a look at what it produces, the fast tests, commit, PR description, then a short retro.
+description: Finish the current work - a look at what it produces, the work's tests, commit, PR description on request.
 disable-model-invocation: true
 argument-hint: "[base branch, commit or PR number]"
 ---
@@ -24,7 +24,7 @@ Read once per conversation, each only if it exists, and skip any already in this
 
 ## 2. Look at the result
 
-One look, not a re-review. Skip it for a small diff (one file, up to ~30 lines).
+One look, not a re-review. Skip it for a small diff (one file, up to ~30 lines), and when this conversation already looked at the result (a render or a read of the changed paths) with no edit since.
 
 - Screen work: the changed screen as the user meets it, from a render the work already ran, a browser tool, or one throwaway render (delete it after). Is each thing the user asked for there, and is anything broken: a missing state, cut or untranslated text, an action a read-only user can no longer reach?
 - Logic, API or data work: read the changed paths once for empty, null and error cases.
@@ -49,4 +49,4 @@ Only when the user asked to push or open a PR. Follow `references/pr.md`. Show i
 
 ## 6. Close
 
-Unless `retro` is `off` in the config: one line on what cost time in this work and what to do differently, nothing more. Then the commit hash, the checks that ran, and the suggestions from step 2.
+The commit hash, the checks that ran, and the suggestions from step 2. Nothing more.

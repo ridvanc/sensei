@@ -37,7 +37,7 @@ Then the three commands, one line each, in the user's language:
 
 - `/sensei:setup`: once per repo. Profile, commands, gates, audit.
 - `/sensei:do <what you want>`: any work. Bug, feature, screen, change, refactor, question.
-- `/sensei:ship`: finish. Review, full tests, commit, PR description, retro.
+- `/sensei:ship`: finish. A look, the work's tests, commit, PR description on request.
 
 ## 3. Next step
 
