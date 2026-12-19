@@ -1250,9 +1250,19 @@ PLAN_NUDGE = ("[sensei] More than one step? Put the steps in your task list befo
 
 
 PLAN_TOOLS = ("TaskCreate", "TaskUpdate", "TodoWrite")
-PLAN_LATE = ("[sensei] Files changed in this turn and your task list was not touched. If the request has more "
-             "steps, put them in the task list now (TaskCreate or TodoWrite, loaded with ToolSearch if deferred; "
-             "the app's plan list if you have one), this step done, then go on: the user follows the work there.")
+PLAN_LATE = ("[sensei] No task list for this request yet. If it has more than one step, put them in your task "
+             "list now (TaskCreate, after ToolSearch \"select:TaskCreate,TaskUpdate\" if it is deferred; TodoWrite; "
+             "or the app's plan list), mark what is done, then go on: the user follows the work there.")
+PLAN_NOW = ("[sensei] This request has more than one step. Before the first change, put them in your task list, "
+            "one task per step: TaskCreate (load it first with ToolSearch \"select:TaskCreate,TaskUpdate\" if it is "
+            "deferred), TodoWrite, or the app's plan list if you have one. Then start at once and mark each task "
+            "done as it finishes: the user follows the work in the status line.")
+STEP_MARK = re.compile(r"(?:^|\s)(?:\d+[.)]|[-*•])\s+\S")
+
+
+def multi_step(prompt):
+    """Does the request read as several steps: long, or with two or more numbered or bulleted items?"""
+    return len(prompt) >= 160 or len(STEP_MARK.findall(prompt)) >= 2
 
 
 def last_request(transcript):
@@ -1286,17 +1296,20 @@ def last_request(transcript):
     return None
 
 
-def plan_late(st, sid, inp, cfg, request):
-    """The plan note, once per request, when files changed and the task list was not touched."""
-    if not request or request[1] or not sid or inp.get("agent_id"):
-        return ""
-    if (cfg.get("gates") or {}).get("plan") is False:
+def plan_note(st, sid, inp, cfg, changed):
+    """The plan note once per request: after its first change, or after its first command when the
+    request reads as several steps, while the transcript shows no task-list call since the request.
+    The transcript is read at most once per request."""
+    if not sid or inp.get("agent_id") or (cfg.get("gates") or {}).get("plan") is False:
         return ""
     rec = session_rec(st, sid, inp)
-    if rec.get("plan_noted") == request[0]:
+    if rec.get("plan_seen", 0) >= (rec.get("asked") or 1):
+        return ""  # decided for this request
+    if not changed and not rec.get("multi"):
         return ""
-    rec["plan_noted"] = request[0]
-    return PLAN_LATE
+    seen = last_request(inp.get("transcript_path"))
+    rec["plan_seen"] = time.time()
+    return PLAN_LATE if seen and not seen[1] else ""
 
 
 def with_context(msg, text):
@@ -1313,11 +1326,13 @@ def with_context(msg, text):
 
 def cmd_prompt(inp):
     """UserPromptSubmit: a request with more than one step starts with a visible plan. Said with
-    every request, since a note given once at session start fades (seen live: no plan list).
-    On in a repo with gates unless gates.plan is false, and elsewhere once sensei is set up."""
-    prompt = (inp.get("prompt") or "").strip()
-    if len(prompt) < 15 or prompt.startswith("/") or skipping():
+    every request, since a note given once at session start fades; live, Sonnet skipped even this,
+    so a request that reads as several steps gets it in plain orders, and the request's time is kept
+    for the reminder after its first command (plan_note). On in a repo with gates unless gates.plan
+    is false, and elsewhere once sensei is set up."""
+    if skipping():
         return 0
+    prompt = (inp.get("prompt") or "").strip()
     root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
     cfg = load_config(root) if root and os.path.isfile(config_path(root)) else None
     if cfg:
@@ -1327,7 +1342,17 @@ def cmd_prompt(inp):
         home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
         if not os.path.isfile(os.path.join(home, "profile.md")):
             return 0
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": PLAN_NUDGE}}))
+    asked = len(prompt) >= 15 and not prompt.startswith("/")
+    multi = asked and multi_step(prompt)
+    sid = current_session(inp)
+    if cfg and sid:
+        with updating_state(root) as st:
+            rec = session_rec(st, sid, inp)
+            rec["asked"] = time.time()
+            rec["multi"] = multi
+    if asked:
+        note = PLAN_NOW if multi else PLAN_NUDGE
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}))
     return 0
 
 
@@ -1575,12 +1600,11 @@ def cmd_check_edit(inp):
         return 0
     sid = current_session(inp)
     ignored = matches(rel, cfg.get("ignore", DEFAULT_IGNORE))
-    request = last_request(inp.get("transcript_path")) if sid else None
     with updating_state(root) as st:
         # who wrote it: other sessions keep out of this file until it is committed
         record_edits(st, sid, inp, [rel], [] if ignored else [rel])
         warned = list(st.get("warned") or [])
-        late = plan_late(st, sid, inp, cfg, request)
+        late = plan_note(st, sid, inp, cfg, True)
     if ignored or (cfg.get("gates") or {}).get("edit") is False:
         if late:
             print(json.dumps(with_context({}, late)))
@@ -2477,10 +2501,14 @@ def cmd_post_bash(inp):
     late = ""
     if changed or crossed:
         ignore = cfg.get("ignore", DEFAULT_IGNORE)
-        request = last_request(inp.get("transcript_path")) if sid else None
         with updating_state(root) as st2:
             record_edits(st2, sid, inp, changed, [rel for rel in changed + crossed if not matches(rel, ignore)])
-            late = plan_late(st2, sid, inp, cfg, request)
+            late = plan_note(st2, sid, inp, cfg, True)
+    elif sid:
+        mine = sessions.get(sid) or {}
+        if mine.get("multi") and mine.get("plan_seen", 0) < (mine.get("asked") or 1):
+            with updating_state(root) as st2:  # only until this request's plan question is settled
+                late = plan_note(st2, sid, inp, cfg, False)
     if crossed:
         rec = sessions.get(held[crossed[0]]) or {}
         print(json.dumps(with_context({

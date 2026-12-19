@@ -2,6 +2,7 @@
 session's uncommitted work. Plus the status line the person sees while the work runs."""
 
 import json
+import time
 import os
 import subprocess
 import sys
@@ -255,33 +256,50 @@ class PlanLate(unittest.TestCase):
             for line in lines:
                 f.write(json.dumps(line) + "\n")
 
+    def ask(self, r, sid, text="add the invoice export with a test"):
+        self.say(r, sid, {"type": "user", "uuid": "u%d" % time.time_ns(), "message": {"role": "user", "content": text}})
+        return self.note(r.hook("prompt", r.payload(sid, prompt=text, cwd=r.root))[1])
+
     def tool(self, name):
         return {"type": "assistant", "message": {"role": "assistant", "content": [
             {"type": "tool_use", "id": "toolu_x", "name": name, "input": {}}]}}
 
     def test_once_per_request_when_the_list_was_not_touched(self):
         r = two_sessions()
-        self.assertIn("task list was not touched", self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]))
+        self.ask(r, B)
+        self.assertIn("No task list for this request", self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]))
         self.assertEqual(self.note(r.edit_as(B, "src/b.py", "b = 1\n")[1]), "")  # once per request
-        self.say(r, B, {"type": "user", "uuid": "u2", "message": {"role": "user", "content": "now the export"}})
-        self.assertIn("task list", self.note(r.edit_as(B, "src/c.py", "c = 1\n")[1]))  # a new request
+        self.ask(r, B, "now write the docs for it")
+        self.assertIn("No task list", self.note(r.edit_as(B, "src/c.py", "c = 1\n")[1]))  # a new request
 
     def test_a_kept_plan_gets_no_note(self):
         for name in ("TaskCreate", "TodoWrite", "mcp__ccd_turn__update_plan"):
             r = two_sessions()
+            self.ask(r, B)
             self.say(r, B, self.tool(name), {"type": "user", "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": "toolu_x", "content": "ok"}]}})
             self.assertEqual(self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]), "", name)
 
-    def test_shell_changes_get_it_too(self):
+    def test_a_request_of_several_steps_gets_orders_and_a_reminder_after_its_first_command(self):
         r = two_sessions()
-        out = r.bash_as(B, "toolu_p", lambda: r.write("src/gen.py", "x = 1\n"))[1]
-        self.assertIn("task list was not touched", self.note(out))
+        said = self.ask(r, B, "1) add export_csv 2) add a test for it 3) add a script that prints the CSV")
+        self.assertIn('ToolSearch "select:TaskCreate,TaskUpdate"', said)
+        self.assertIn("No task list", self.note(r.bash_as(B, "toolu_r")[1]))  # read only, before any change
+        self.assertEqual(self.note(r.bash_as(B, "toolu_s")[1]), "")
+
+    def test_a_short_request_hears_nothing_before_a_change(self):
+        r = two_sessions()
+        self.assertNotIn("select:", self.ask(r, B, "why is the login page slow?"))
+        self.assertEqual(self.note(r.bash_as(B, "toolu_r")[1]), "")
+        out = r.bash_as(B, "toolu_w", lambda: r.write("src/gen.py", "x = 1\n"))[1]
+        self.assertIn("No task list", self.note(out))  # a change without a plan
 
     def test_off_for_subagents_and_when_turned_off(self):
         r = two_sessions({**GREEN, "gates": {"plan": False}})
+        self.assertEqual(self.ask(r, B), "")
         self.assertEqual(self.note(r.edit_as(B, "src/a.py", "a = 1\n")[1]), "")
         r = two_sessions()
+        self.ask(r, B)
         path = r.write("src/a.py", "a = 1\n")
         out = r.hook("check-edit", r.payload(B, agent_id="agent_1", tool_name="Edit", tool_input={"file_path": path}))[1]
         self.assertEqual(self.note(out), "")
