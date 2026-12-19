@@ -21,7 +21,9 @@ Steps by size, decided in step 2:
 |---|---|
 | Small | Scope, Check, Commit, one-line retro |
 | Medium | Scope, Review, Check, Commit, Retro |
-| Large | Scope, Verify (logic changes only), Review, Check, Commit, Retro |
+| Large | Scope (full suite starts in the background), Verify (only logic with no tests yet), Review, Check, Commit, Retro |
+
+Ship is the last few minutes of the work, not a second build. Its budget is about five minutes: nothing in it repeats what `do` already did (the tests it wrote, the render it checked, the review of its own diff). Waiting is the cost: start the slow run once, early, and do the rest while it runs.
 
 The PR description (step 6) runs only when the user asks to push or open a PR. Put the steps for the size in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have), mark each in progress as you start it and done as soon as it is: the user follows ship in the status bar.
 
@@ -44,7 +46,7 @@ UI alone does not make a change large: a screen's layout, text and styling is ch
 
 ## 2b. Verify (large logic changes only)
 
-Run it only when the large change alters logic: calculations, validation, state or approval transitions, data access, an API contract. Skip it for presentation (layout, text, styling, wiring an existing component), and when `.sensei/config.json` has `"gates": {"verifier": false}`.
+Run it only when the large change alters logic: calculations, validation, state or approval transitions, data access, an API contract. Skip it for presentation (layout, text, styling, wiring an existing component), when the diff already has new or changed tests for that logic (the work wrote them; the verifier would repeat it), and when `.sensei/config.json` has `"gates": {"verifier": false}`.
 
 
 1. Start the `verifier` agent with the task card path, the base commit and `commands.test_fast`. It writes edge-case tests and tries to break the change; it never sees this conversation.
@@ -59,11 +61,11 @@ When the review is done and the staged diff is final, record it: `GATE mark-revi
 
 ## 4. Check
 
-Small and medium: `GATE run test_fast`. Large: `GATE run test`. Then any other configured command except `build`, `test_fast`, `test`, `test_files` and `dev` (lint, web tests). Each records a green run for this exact tree, so the commit gate does not run the tests again, and returns at once when the tree is already green.
+Small and medium: `GATE run test_fast`. Large: `GATE run test` starts right after Scope as a background command (the Bash tool's background run), on the staged diff, so the slow suite runs while you verify and review; in this step wait for it, then `GATE run test_fast` for the final tree. A background run that went red in this work's files: fix, then rerun only those files. Then any other configured command except `build`, `test_fast`, `test`, `test_files` and `dev` (lint, web tests). Each records a green run for this exact tree, so the commit gate does not run the tests again, and returns at once when the tree is already green.
 
 Run it once, after the review fixes and with the final staged diff: no edits, stash or branch switch between this check and the commit, since any change to the tree makes the commit gate run the tests again.
 
-Red stops here. A red test in a file this work does not touch and that does not import a changed file is not this work's failure: rerun that file alone once, then tell the user what fails and ask, without debugging it. A red in this work's files: fix it. Do not commit on red.
+Red stops here. A red test in a file this work does not touch and that does not import a changed file is not this work's failure: rerun that file alone once, then tell the user what fails and ask, without debugging it. A red in this work's files: fix it, then rerun only the red test files (`commands.test_files`) and `GATE run test_fast`, not the whole suite again: the full run already passed everything else. Do not commit on red.
 
 ## 5. Commit
 

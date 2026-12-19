@@ -4052,6 +4052,42 @@ def default_base(root):
     return git(root, "rev-parse", "HEAD~1").strip()
 
 
+DEPENDENCY_DIRS = ("node_modules", ".venv", "venv", "vendor")
+
+
+def link_dependencies(root, wt):
+    """Installed dependencies are not in git: point the base worktree at the checkout's own."""
+    made = []
+    for dirpath, dirnames, _ in os.walk(root):
+        rel = os.path.relpath(dirpath, root)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        for name in [d for d in dirnames if d in DEPENDENCY_DIRS]:
+            src = os.path.join(dirpath, name)
+            dst = os.path.join(wt, rel, name) if rel != "." else os.path.join(wt, name)
+            if os.path.isdir(os.path.dirname(dst)) and not os.path.lexists(dst):
+                try:
+                    if os.name == "nt":
+                        subprocess.run(["cmd", "/c", "mklink", "/J", os.path.normpath(dst), os.path.normpath(src)],
+                                       capture_output=True, check=True)
+                    else:
+                        os.symlink(src, dst, target_is_directory=True)
+                    made.append(dst)
+                except (OSError, subprocess.CalledProcessError):
+                    pass
+        dirnames[:] = [d for d in dirnames if d not in DEPENDENCY_DIRS and not d.startswith(".") and depth < 2]
+    return made
+
+
+def unlink_dir(path):
+    try:
+        if os.name == "nt" and not os.path.islink(path):
+            os.rmdir(path)
+        else:
+            os.unlink(path)
+    except OSError:
+        pass
+
+
 def cmd_test_validity(args):
     """New or changed tests must fail on the base commit and pass now.
     A test that also passes on the base does not test the change."""
@@ -4071,25 +4107,34 @@ def cmd_test_validity(args):
         print(json.dumps({"base": base[:12], "tests": [], "verdict": "no new or changed tests"}))
         return 0
     key, spec = fast_test(cfg)
-    if not spec:
+    files_spec = (cfg.get("commands") or {}).get("test_files")
+    if not spec and not files_spec:
         print(json.dumps({"verdict": "no test command in config"}))
         return 0
 
     timeout = timeout_for(cfg, "test_fast", 600)
     tmp = tempfile.mkdtemp(prefix="sensei-base-")
     wt = os.path.join(tmp, "wt")
+    links = []
     try:
         git(root, "worktree", "add", "--detach", "-q", wt, base, check=True)
         for rel in changed:
             dst = os.path.join(wt, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(os.path.join(root, rel), dst)
-        base_status, base_out = run(wt, spec, timeout)
+        links = link_dependencies(root, wt)
+        base_spec = test_files_command(files_spec, wt, changed) if files_spec else spec
+        base_status, base_out = run(wt, base_spec, timeout)
     finally:
+        for link in links:
+            unlink_dir(link)
         git(root, "worktree", "remove", "--force", wt)
         shutil.rmtree(tmp, ignore_errors=True)
 
-    head_status, head_out = verify(root, cfg)
+    if files_spec:
+        head_status, head_out = verify_new_tests(root, cfg, files_spec, changed)
+    else:
+        head_status, head_out = verify(root, cfg)
 
     if head_status != "green":
         verdict = "tests are not green on the current tree: fix that first"

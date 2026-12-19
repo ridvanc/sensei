@@ -460,6 +460,29 @@ class TestValidity(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
+class TestValidityWithTestFiles(unittest.TestCase):
+    def test_runs_only_the_new_test_files_with_the_checkouts_dependencies(self):
+        r = Repo({"commands": {"test_fast": "touch FAST_RAN && false",
+                               "test_files": "python3 -m unittest {files}"}})
+        r.write(".gitignore", "node_modules/\nFAST_RAN\n")
+        r.write("calc.py", "from helper import one\ndef add(a, b):\n    return a - b\n")
+        os.makedirs(os.path.join(r.root, "node_modules"))
+        r.write("node_modules/helper.py", "def one():\n    return 1\n")
+        sh(r.root, "git", "add", "-A")
+        sh(r.root, "git", "commit", "-q", "-m", "base")
+        base = sh(r.root, "git", "rev-parse", "HEAD").strip()
+        r.write("calc.py", "from helper import one\ndef add(a, b):\n    return a + b\n")
+        r.write("test_calc.py", "import sys, os, unittest\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'node_modules'))\n"
+                "from calc import add\nclass C(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n")
+        code, out, _ = r.tool("test-validity", "--base", base, PYTHONPATH=r.root)
+        res = json.loads(out)
+        self.assertTrue(res["verdict"].startswith("valid"), res)
+        self.assertIn("AssertionError", res["base_output"])
+        self.assertFalse(os.path.exists(os.path.join(r.root, "FAST_RAN")))
+        self.assertTrue(os.path.exists(os.path.join(r.root, "node_modules", "helper.py")))
+        self.assertEqual(sh(r.root, "git", "worktree", "list").count("\n"), 1)
+
+
 class SubagentStop(unittest.TestCase):
     def test_agent_blocked_with_agent_wording(self):
         r = Repo(GREEN)

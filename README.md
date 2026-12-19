@@ -20,6 +20,13 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.8**: ship stays a few minutes after a long do.
+- Ship has a five-minute budget and repeats nothing `do` already did.
+- Large work: the full suite starts in the background right after Scope and runs while verify and review do; the check then waits for it and runs the fast tests on the final tree.
+- No verifier when the diff already has tests for its logic.
+- A red full run is not run again whole: only the red files and the fast tests.
+- `test-validity` runs only the new test files, with the checkout's `node_modules` (and `.venv`, `vendor`) linked into the base worktree. Before, the base had no dependencies, every test failed there and "valid" meant nothing.
+
 **0.12.7**: screen work keeps its quality on the short path.
 - Screen work always reads the craft skill before the first edit; a fast run had skipped it.
 - A "too crowded" request gets a fixed target: one summary line at rest that opens from its header, opening by itself on anything blocking, the same layout for one item as for many, one detail open at a time. Shared lists go in the shared components folder; the open/close rules get one small test.

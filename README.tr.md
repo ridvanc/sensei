@@ -22,6 +22,13 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.8**: uzun bir do'dan sonra ship birkaç dakikada kalır.
+- Ship'in bütçesi beş dakika; `do`'nun yaptığı hiçbir şeyi tekrar etmez.
+- Büyük işte tam test paketi Scope'tan hemen sonra arka planda başlar, doğrulama ve review sürerken koşar; kontrol adımı onu bekler, sonra son ağaçta hızlı testleri koşar.
+- Diff'te mantık için test zaten varsa verifier koşmaz.
+- Kırmızı çıkan tam koşu baştan tekrarlanmaz: sadece kırmızı dosyalar ve hızlı testler koşar.
+- `test-validity` sadece yeni test dosyalarını koşar; checkout'un `node_modules`'u (ve `.venv`, `vendor`) temel worktree'ye bağlanır. Önceden temelde bağımlılık yoktu, her test orada düşüyor ve "valid" bir şey ifade etmiyordu.
+
 **0.12.7**: ekran işi kısa yolda da kalitesini korur.
 - Ekran işi ilk düzenlemeden önce her zaman craft skill'ini okur; hızlı bir koşu onu atlamıştı.
 - "Ekran çok kalabalık" isteğinin hedefi sabit: dururken tek özet satırı, başlıktan açılıp kapanır; engelleyen bir şey olunca kendiliğinden açılır; tek öğe de çok öğe de aynı düzende; aynı anda tek detay açık. Ortak listeler ortak bileşen klasörüne gider; açma/kapama kuralı tek küçük test alır.
