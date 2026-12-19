@@ -20,6 +20,12 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.6**: a shorter ship.
+- The commit gate runs the tests last: a commit it refuses for a missing review, a staged secret or another session's file no longer waits minutes for tests first. In real ships that was 4–5 minutes per refused commit.
+- Ship's check is sized: `test_fast` for small and medium work, the full `test` only for large. It runs once, on the final staged diff; a stash or edit after it made the commit gate run the tests again.
+- A red test outside the work's files is rerun once and reported, not debugged.
+- Steps by size: a small change is scope, check, commit and a one-line retro. The PR description runs only when asked. Nothing the conversation already knows is looked up again.
+
 **0.12.5**: each check once.
 - At session start Claude is told what the gates already verify and which configured commands (build, lint) to run once, when the work is done, instead of after every edit: on a slow typecheck or test suite that is most of a long task's time.
 - New tests only where they pay: a bug gets a failing test first, new logic (calculations, validation, state or approval transitions, data access) gets tests, presentation (layout, text, styling) gets none. UI alone no longer makes a change large, so a screen change no longer starts the verifier and `test-validity`; craft's state spec is for new screens only.

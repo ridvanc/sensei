@@ -2177,6 +2177,18 @@ def commit_problems(root, cfg, all_tracked=False, sid=""):
         # Another session's half-done work shares this tree: judge the commit by its own files,
         # whose exact diffs passed the fast test in an earlier run.
         carried_what = carried(root, "green_files", diff)
+    if linked and not reviewed(root, all_tracked) and carried(root, "reviewed_files", diff) is not None:
+        mark_reviewed(root, all_tracked)
+    size, paths = diff_size(root, all_tracked, cfg)
+    limit = int(cfg.get("review_threshold_lines", 150))
+    shared = [p for p in paths if matches(p, cfg.get("shared_paths", []))]
+    if (size > limit or shared) and not reviewed(root, all_tracked):
+        why = "%d changed lines" % size if size > limit else "shared code (%s)" % shared[0]
+        problems.append("%s need a review first: run /sensei:ship, or review and then "
+                        "`python3 \"%s\" mark-review`" % (why, os.path.abspath(__file__)))
+    if problems:
+        problems.append("tests not run yet: they run once the problems above are fixed")
+        return problems
     if carried_what is not None:
         # Only this staged diff is vouched for, never the whole tree: the prepare-commit-msg
         # hook gives the trailer when the commit's diff is this one.
@@ -2186,8 +2198,6 @@ def commit_problems(root, cfg, all_tracked=False, sid=""):
         status, detail = "green", ""
     else:
         status, detail = verify(root, cfg)
-    if linked and not reviewed(root, all_tracked) and carried(root, "reviewed_files", diff) is not None:
-        mark_reviewed(root, all_tracked)
     if status == "red":
         note = ""
         if rest:
@@ -2198,13 +2208,6 @@ def commit_problems(root, cfg, all_tracked=False, sid=""):
     elif status == "env":
         problems.append("cannot verify, environment problem:\n" + tail(detail, 5))
 
-    size, paths = diff_size(root, all_tracked, cfg)
-    limit = int(cfg.get("review_threshold_lines", 150))
-    shared = [p for p in paths if matches(p, cfg.get("shared_paths", []))]
-    if (size > limit or shared) and not reviewed(root, all_tracked):
-        why = "%d changed lines" % size if size > limit else "shared code (%s)" % shared[0]
-        problems.append("%s need a review first: run /sensei:ship, or review and then "
-                        "`python3 \"%s\" mark-review`" % (why, os.path.abspath(__file__)))
     return problems
 
 

@@ -285,6 +285,15 @@ class CommitGate(unittest.TestCase):
         self.assertEqual(r.tool("mark-review")[0], 0)
         self.assertEqual(self.commit(r)[0], 0)
 
+    def test_tests_wait_until_the_review_is_done(self):
+        r = Repo({"commands": {"test_fast": "touch RAN"}, "review_threshold_lines": 5})
+        r.write("src/app.py", "".join("x%d = %d\n" % (i, i) for i in range(10)))
+        sh(r.root, "git", "add", "-A")
+        code, _, err = self.commit(r)
+        self.assertEqual(code, 2)
+        self.assertIn("tests not run yet", err)
+        self.assertFalse(os.path.exists(os.path.join(r.root, "RAN")))
+
     def test_shared_path_needs_review(self):
         r = Repo({**GREEN, "shared_paths": ["src/**"]})
         r.write("src/app.py", "x = 2\n")

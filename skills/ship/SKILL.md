@@ -13,7 +13,17 @@ Take the work from "done in the editor" to "committed, described and learned fro
 
 Never push, open a PR or post anything without the user's yes in this conversation.
 
-Before step 1, put ship's steps in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have): Scope and size, Review, Full check, Commit, PR description, Retro, and Verify once size says large; drop the ones size or the config rules out. Mark each in progress as you start it and done as soon as it is: the user follows ship in the status bar.
+No rediscovery. What this conversation already knows (the files, why they changed, the test commands in `.sensei/config.json`, results already printed) is not looked up again: no re-reading changed files, no repeated `git status`/`git diff`, no searching for how tests run. Read a reference file only when its step runs, and at most once per conversation.
+
+Steps by size, decided in step 2:
+
+| Size | Steps |
+|---|---|
+| Small | Scope, Check, Commit, one-line retro |
+| Medium | Scope, Review, Check, Commit, Retro |
+| Large | Scope, Verify (logic changes only), Review, Check, Commit, Retro |
+
+The PR description (step 6) runs only when the user asks to push or open a PR. Put the steps for the size in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have), mark each in progress as you start it and done as soon as it is: the user follows ship in the status bar.
 
 ## 1. Scope
 
@@ -47,9 +57,13 @@ Follow `references/review.md` against the staged diff, with the verifier's repor
 
 When the review is done and the staged diff is final, record it: `GATE mark-review`. The commit gate needs this mark for diffs over `review_threshold_lines` or touching `shared_paths`. The mark is tied to the exact staged diff; any change after it needs a new review.
 
-## 4. Full check
+## 4. Check
 
-Run `GATE run test`, then any other configured command except `build`, `test_fast`, `test_files` and `dev` (lint, web tests). `GATE run test` records a green run for this exact tree, so the commit gate does not run the tests again; it says so and returns at once when the tree is already green. Red stops here: fix, or tell the user what fails and ask. Do not commit on red.
+Small and medium: `GATE run test_fast`. Large: `GATE run test`. Then any other configured command except `build`, `test_fast`, `test`, `test_files` and `dev` (lint, web tests). Each records a green run for this exact tree, so the commit gate does not run the tests again, and returns at once when the tree is already green.
+
+Run it once, after the review fixes and with the final staged diff: no edits, stash or branch switch between this check and the commit, since any change to the tree makes the commit gate run the tests again.
+
+Red stops here. A red test in a file this work does not touch and that does not import a changed file is not this work's failure: rerun that file alone once, then tell the user what fails and ask, without debugging it. A red in this work's files: fix it. Do not commit on red.
 
 ## 5. Commit
 
@@ -61,10 +75,10 @@ If the gate blocks, fix what it names. Do not work around it. Skip it only if th
 
 ## 6. PR description
 
-Follow `references/pr.md`. Show it, then ask in one question whether to push and open the PR (`gh pr create`), or leave it for them. Do only what they choose.
+Only when the user asked to push or open a PR. Follow `references/pr.md`. Show it, then ask in one question whether to push and open the PR (`gh pr create`), or leave it for them. Do only what they choose.
 
 ## 7. Retro
 
-Last step, every time, unless `retro` is `off` in the config. Follow `references/retro.md`. Log once: `GATE retro --log` refuses a second row for the same commit.
+Last step, unless `retro` is `off` in the config. Small and clean: one line from `GATE retro`'s output, then `GATE retro --log clean --type <type>`, without reading `references/retro.md`. Otherwise follow `references/retro.md`. Log once: `GATE retro --log` refuses a second row for the same commit.
 
 Then delete this session's task card (`task_card` from `GATE status`) if the work is complete.

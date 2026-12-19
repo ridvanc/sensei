@@ -22,6 +22,12 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.6**: daha kısa ship.
+- Commit gate testleri en sona bırakır: eksik review, stage'lenmiş bir secret veya başka oturumun dosyası yüzünden reddedilecek bir commit artık önce dakikalarca test beklemez. Gerçek ship'lerde bu, reddedilen her commit için 4–5 dakikaydı.
+- Ship'in kontrolü boyuta göre: küçük ve orta işte `test_fast`, tam `test` sadece büyük işte. Bir kez, son stage'lenmiş diff üzerinde koşar; ondan sonra yapılan stash veya düzenleme commit gate'e testleri yeniden koşturuyordu.
+- İşin dosyaları dışındaki kırmızı bir test bir kez yeniden koşulur ve bildirilir, debug edilmez.
+- Boyuta göre adımlar: küçük iş scope, kontrol, commit ve tek satır retro. PR açıklaması sadece istenince yazılır. Konuşmanın zaten bildiği bir şey yeniden aranmaz.
+
 **0.12.5**: her kontrol bir kez.
 - Oturum başında Claude'a gate'lerin neyi zaten doğruladığı ve hangi komutları (build, lint) her düzenlemeden sonra değil, iş bitince bir kez koşacağı söylenir: yavaş bir typecheck ya da test suite'inde uzun bir işin zamanının çoğu buydu.
 - Yeni test sadece karşılığını verdiği yerde: bug'a önce fail eden test, yeni mantığa (hesaplama, validasyon, state veya onay geçişi, veri erişimi) test yazılır, sunuma (layout, metin, stil) yazılmaz. UI tek başına bir değişikliği büyük yapmaz, yani bir ekran değişikliği artık verifier'ı ve `test-validity`'yi başlatmaz; craft'ın state spec'i sadece yeni ekranlar için.
