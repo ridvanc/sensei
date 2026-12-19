@@ -20,6 +20,13 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.5**: each check once.
+- At session start Claude is told what the gates already verify and which configured commands (build, lint) to run once, when the work is done, instead of after every edit: on a slow typecheck or test suite that is most of a long task's time.
+- New tests only where they pay: a bug gets a failing test first, new logic (calculations, validation, state or approval transitions, data access) gets tests, presentation (layout, text, styling) gets none. UI alone no longer makes a change large, so a screen change no longer starts the verifier and `test-validity`; craft's state spec is for new screens only.
+- `"gates": {"verifier": false}` turns off the verifier, `test-validity` and the state spec for a repo.
+- A repeated check is caught when the command first changes into the same checkout (`cd <repo> && ...`).
+- Fix: `"gates": {"repeat": false}` was rejected as an unknown gate.
+
 **0.12.4**: faster hooks, no repeated checks.
 - Hooks no longer start git to find the repository: each one runs about twice as fast, and a tool call pays for two of them. Set `SENSEI_PYTHON` (in `env` of `~/.claude/settings.json`) to a Python that starts fast, for example a python.org install instead of the Microsoft Store one on Windows: the hooks and the desktop status bar use it.
 - A check the session already ran on the same, unchanged tree (typecheck, lint, a test run) is refused with a pointer to the earlier output: it would only print the same result again. Change the code first, or prefix the command with `SENSEI_SKIP=1` for a flaky run. `"gates": {"repeat": false}` turns it off.

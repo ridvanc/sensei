@@ -170,7 +170,7 @@ def in_linked_worktree(root):
 
 CONFIG_KEYS = ("commands", "checks", "shared_paths", "review_threshold_lines", "ignore", "allow_debug",
                "token_paths", "timeouts", "gates", "retro", "publish", "consistency", "$schema")
-GATE_NAMES = ("edit", "stop", "agent", "commit", "sessions", "plan")
+GATE_NAMES = ("edit", "stop", "agent", "commit", "sessions", "plan", "repeat", "verifier")
 CHOICES = {"retro": ("on", "off"), "consistency": ("off", "warn", "block")}
 
 
@@ -1400,6 +1400,22 @@ def cmd_prompt(inp):
     return 0
 
 
+def check_budget_note(cfg):
+    cmds = cfg.get("commands") or {}
+    tests = "the new tests (`commands.test_files`)" if cmds.get("test_files") else "the fast tests"
+    once = [cmds[k] for k in ("build", "lint") if isinstance(cmds.get(k), str)]
+    verifier = (" Verifier is off here: ship runs no verifier or test-validity."
+                if (cfg.get("gates") or {}).get("verifier") is False else "")
+    end = (" Run %s once, when the work is done, not after each edit." % " and ".join("`%s`" % c for c in once)
+           if once else "")
+    return ("[sensei] Checks cost minutes here: verify what you changed, not everything, and each thing once. "
+            "Each edit is already checked on its own; a turn with changes ends with %s, and the commit gate "
+            "does not run green tests again. While working, run only the test file next to the code you "
+            "changed, and read a result instead of running it again.%s A check already run on an unchanged "
+            "tree is refused. Write new tests only for a bug or new logic, never for layout, text or "
+            "styling.%s" % (tests, end, verifier))
+
+
 def cmd_session_start(inp):
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
     root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
@@ -1432,6 +1448,7 @@ def cmd_session_start(inp):
             "with the fast tests, commits are scanned. Never weaken a test or add a silencer to pass "
             "one. Only if the user explicitly says to skip, prefix the command with SENSEI_SKIP=1."
         )
+        out.append(check_budget_note(cfg))
         croot = config_root(root)
         taste = section_with_extends(os.path.join(croot, ".sensei", "taste.md"), "Principles")
         if taste:
@@ -2603,7 +2620,18 @@ VERIFY_WORDS = re.compile(r"\b(?:tsc|typecheck|type-check|vitest|jest|eslint|pyt
 REPEAT_KEEP = 40
 
 
-def verify_segments(command, cfg):
+def same_dir(path, root):
+    if os.name == "nt":
+        m = re.match(r"^/([a-zA-Z])(/.*)?$", path)
+        if m:
+            path = m.group(1) + ":" + (m.group(2) or "/")
+    try:
+        return os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.realpath(root))
+    except (OSError, ValueError):
+        return False
+
+
+def verify_segments(command, cfg, root=None):
     known = set()
     for spec in ((cfg or {}).get("commands") or {}).values():
         try:
@@ -2616,6 +2644,11 @@ def verify_segments(command, cfg):
         seg = re.sub(r"\s*\d?>&\d|\s*\d?>>?\s*\S+", "", seg)
         seg = re.sub(r"\s+", " ", seg).strip()
         if not seg:
+            continue
+        move = re.match(r"(?i)(?:cd|pushd|set-location|push-location|sl)\s+(.+)$", seg)
+        if move:
+            if not root or not same_dir(move.group(1).strip("\"'"), root):
+                return []
             continue
         if re.match(r"(?i)(?:cd|pushd|popd|set-location|push-location|sl)\b", seg):
             return []
@@ -2637,7 +2670,7 @@ def repeat_guard(inp):
     cfg = load_config(root)
     if not cfg or (cfg.get("gates") or {}).get("repeat") is False:
         return None
-    segs = verify_segments(command, cfg)
+    segs = verify_segments(command, cfg, root)
     if not segs:
         return None
     tree = fingerprint(root)

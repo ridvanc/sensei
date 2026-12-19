@@ -22,6 +22,13 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.5**: her kontrol bir kez.
+- Oturum başında Claude'a gate'lerin neyi zaten doğruladığı ve hangi komutları (build, lint) her düzenlemeden sonra değil, iş bitince bir kez koşacağı söylenir: yavaş bir typecheck ya da test suite'inde uzun bir işin zamanının çoğu buydu.
+- Yeni test sadece karşılığını verdiği yerde: bug'a önce fail eden test, yeni mantığa (hesaplama, validasyon, state veya onay geçişi, veri erişimi) test yazılır, sunuma (layout, metin, stil) yazılmaz. UI tek başına bir değişikliği büyük yapmaz, yani bir ekran değişikliği artık verifier'ı ve `test-validity`'yi başlatmaz; craft'ın state spec'i sadece yeni ekranlar için.
+- `"gates": {"verifier": false}` bir repo için verifier'ı, `test-validity`'yi ve state spec'i kapatır.
+- Komut önce aynı checkout'a geçse de (`cd <repo> && ...`) tekrar eden kontrol yakalanır.
+- Düzeltme: `"gates": {"repeat": false}` bilinmeyen gate diye reddediliyordu.
+
 **0.12.4**: daha hızlı hook'lar, tekrar eden kontrol yok.
 - Hook'lar depoyu bulmak için artık git başlatmıyor: her biri yaklaşık iki kat hızlı, ve her araç çağrısı iki hook çalıştırır. Hızlı açılan bir Python için `SENSEI_PYTHON`'ı (`~/.claude/settings.json` içinde `env`) ayarla, örneğin Windows'ta Microsoft Store yerine python.org kurulumu: hook'lar ve masaüstü durum çubuğu onu kullanır.
 - Oturumun aynı, değişmemiş ağaçta zaten koştuğu bir kontrol (typecheck, lint, test) önceki çıktıyı göstererek reddedilir: aynı sonucu tekrar basardı. Önce kodu değiştir, ya da kararsız bir koşu için komutun başına `SENSEI_SKIP=1` ekle. `"gates": {"repeat": false}` kapatır.

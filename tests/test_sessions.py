@@ -718,6 +718,26 @@ class RepeatedChecks(unittest.TestCase):
         self.assertEqual(r.bash_check(A, "ls src && git status"), "")
         self.assertEqual(r.bash_check(A, "cd ../other && npx eslint src"), "")
 
+    def test_cd_into_the_same_checkout_still_counts(self):
+        r = two_sessions()
+        r.bash_check(A, "cd %s && npx eslint src" % r.root)
+        self.assertIn("already ran", r.bash_check(A, "npx eslint src 2>&1 | tail -5"))
+
+    def test_session_start_says_to_check_once(self):
+        r = two_sessions({"commands": {"test_fast": "true", "build": "npm run typecheck"}})
+        ctx = r.hook("session-start", r.payload(A, source="startup"))[1]
+        self.assertIn("Run `npm run typecheck` once, when the work is done", ctx)
+        self.assertIn("never for layout", ctx)
+        self.assertNotIn("Verifier is off", ctx)
+
+    def test_verifier_and_repeat_are_known_gates(self):
+        r = two_sessions({"commands": {"test_fast": "true"}, "gates": {"verifier": False, "repeat": False}})
+        ctx = r.hook("session-start", r.payload(A, source="startup"))[1]
+        self.assertIn("Verifier is off", ctx)
+        self.assertNotIn("unknown gate", ctx)
+        r.bash_check(A, "npx eslint src")
+        self.assertEqual(r.bash_check(A, "npx eslint src"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

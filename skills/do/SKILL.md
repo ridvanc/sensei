@@ -53,7 +53,9 @@ Size is about the diff you expect, not the effort of thinking:
 
 - **Small**: one file, a few lines. No card.
 - **Medium**: a few files, one concern. Write the card.
-- **Large**: many files, shared code, UI, a migration. Write the card and work in steps of 2–3 files.
+- **Large**: many files, shared code, a migration. Write the card and work in steps of 2–3 files.
+
+New tests go where they pay: a bug gets a failing test first, and new logic (calculations, validation, state or approval transitions, data access) gets tests. Presentation (layout, text, styling, wiring an existing component) gets none: its existing tests and the end-of-turn tests cover it.
 
 The task card is `task_card_path` from `GATE status`: `.sensei/now/<branch>.md` (slashes in the branch name become `__`), or `<branch>@<session>.md` when another session on this branch already has one. It survives `/compact` and `/clear`: the SessionStart hook loads it back. Three lines, written by you, corrected by the user if needed:
 

@@ -28,9 +28,14 @@ From the staged diff (`git diff --cached --numstat`) and `.sensei/config.json`:
 
 - **Small**: one file, up to ~30 lines, no shared path. No model review: the commit gate's scan is enough. Read the diff once yourself for anything obviously wrong.
 - **Medium**: full review, step 3.
-- **Large** (over `review_threshold_lines`, shared code, UI or a migration): independent verification first (step 2b), then the full review.
+- **Large** (over `review_threshold_lines`, shared code or a migration): the full review, with independent verification first (step 2b) when it changes logic.
 
-## 2b. Verify (large only)
+UI alone does not make a change large: a screen's layout, text and styling is checked by its existing tests, the end-of-turn tests and the review, not by new tests.
+
+## 2b. Verify (large logic changes only)
+
+Run it only when the large change alters logic: calculations, validation, state or approval transitions, data access, an API contract. Skip it for presentation (layout, text, styling, wiring an existing component), and when `.sensei/config.json` has `"gates": {"verifier": false}`.
+
 
 1. Start the `verifier` agent with the task card path, the base commit and `commands.test_fast`. It writes edge-case tests and tries to break the change; it never sees this conversation.
 2. For each red test it reports: fix the code (not the test), then rerun. The tests stay as regression tests; stage them with the change.

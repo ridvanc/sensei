@@ -33,11 +33,11 @@ Talk to the user in their language. The files below are in `references/`, next t
 4. **Look** (script, no model tokens): write `.sensei/look/<screen>.json` with one entry per state, faking the API with `page.route` (format in the script's header), and run `LOOK .sensei/look/<screen>.json`. Fix every console error, page error, horizontal overflow and critical axe finding it reports before going on. Check words with page text, not screenshots. If Playwright or the dev server is not available, say so and reason through the states from the code instead.
 5. **Critique**: medium and large screens only. Start the `critic` agent with at most 6 screenshots from `.sensei/look/<screen>/`, the brief, `references/craft-checklist.md`, the output of `GATE taste` saved to `.sensei/look/<screen>/taste.md`, and the golden screen if they exist. It never sees code.
 6. **Polish**: if the score is under the bar (`taste.md`, default 80%), fix the top three gaps, rerun the look script for the changed states only (`--only empty,error`), and ask the critic again with only those screenshots. Two rounds at most; then report what is still below the bar.
-7. **Proof**: copy `templates/state-spec.ts` (at the plugin root) next to the project's e2e tests, fill in the states, and run it. It stays in the repo; `/sensei:ship` lists it in the PR.
+7. **Proof** (new screens only, and not when `.sensei/config.json` has `"gates": {"verifier": false}`): copy `templates/state-spec.ts` (at the plugin root) next to the project's e2e tests, fill in the states, and run it. It stays in the repo; `/sensei:ship` lists it in the PR.
 
-Small changes to an existing screen skip steps 5 and 7: look at the changed state, polish once.
+Changes to an existing screen skip step 7: its existing tests cover it. Small ones skip step 5 too: look at the changed state, polish once.
 
-Done means: the score is at or above the bar, every state was seen, no console errors, no critical axe findings, the state spec is green.
+Done means: the score is at or above the bar, every state was seen, no console errors, no critical axe findings, and for a new screen the state spec is green.
 
 ## Close
 
