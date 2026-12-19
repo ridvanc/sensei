@@ -67,9 +67,11 @@ Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one 
 
 ## 5d. Status line
 
-Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (plan progress as a percent bar, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json`, turns on Claude Code's task list there (`env.CLAUDE_CODE_ENABLE_TODO_TOOLS`, off by default in the terminal; the plan bar needs it), and never replaces a status line you have." On yes: `GATE statusline --install`. Exit 3 means the user has a status line of their own: ask once whether sensei's part should show after it. On yes: `GATE statusline --install --combine`; `GATE statusline --remove` later puts theirs back as it was. The desktop app and VS Code need none of this: sensei pins the same line under the prompt there.
+Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (plan progress as a percent bar, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json`, turns on Claude Code's task list there (`env.CLAUDE_CODE_ENABLE_TODO_TOOLS`, off by default in the terminal; the plan bar needs it), and never replaces a status line you have." On yes: `GATE statusline --install`. Exit 3 means the user has a status line of their own: ask once whether sensei's part should show after it. On yes: `GATE statusline --install --combine`; `GATE statusline --remove` later puts theirs back as it was. The desktop app and VS Code need none of this: sensei pins the same line under the prompt there. An install from an older sensei is brought up to date at session start, on its own.
 
-Then, unless `~/.claude/settings.json` already has `"viewMode": "focus"`, ask once: "Hide code in the transcript too (focus view: your prompt, one line per tool call with its +/- counts, and the answer)? It sets `viewMode` and the fullscreen renderer it needs (`tui`) in `~/.claude/settings.json`, and `claudeCode.focusView` in VS Code, leaving any value you set alone." On yes: `GATE focus --install`; `GATE focus --remove` takes it back.
+## 5e. Focus view
+
+Even when 5d was skipped: unless `~/.claude/settings.json` already has `"viewMode": "focus"`, ask once: "Hide code in the transcript too (focus view: your prompt, one line per tool call with its +/- counts, and the answer)? It sets `viewMode` and the fullscreen renderer it needs (`tui`) in `~/.claude/settings.json`, and `claudeCode.focusView` in VS Code, leaving any value you set alone." On yes: `GATE focus --install`; `GATE focus --remove` takes it back.
 
 ## 6. Audit
 

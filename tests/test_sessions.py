@@ -526,6 +526,48 @@ class StatusLine(unittest.TestCase):
         self.assertEqual(read(), {"statusLine": mine, "theme": "dark"})
 
 
+    def test_an_older_install_is_brought_up_to_date_once_at_session_start(self):
+        r = two_sessions()
+        home = os.path.join(r.root, ".home", "user")
+        settings = os.path.join(home, ".claude", "settings.json")
+        env = {"HOME": home, "USERPROFILE": home}
+        mark = os.path.join(r.home, "statusline-version")
+
+        def read():
+            with open(settings, encoding="utf-8") as f:
+                return json.load(f)
+
+        def write(obj):
+            with open(settings, "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+
+        def start():
+            return r.hook("session-start", r.payload(A, source="startup"), **env)[1]
+
+        self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)
+        self.assertNotIn("status line updated", start())  # a current install has nothing to add
+        old = read()
+        del old["statusLine"]["refreshInterval"]  # as 0.12.0 wrote it, before the version mark
+        write(old)
+        os.remove(mark)
+        out = start()
+        self.assertIn("🥋 sensei status line updated: it refreshes every 5 s", out)
+        self.assertEqual(read()["statusLine"]["refreshInterval"], 5)
+        self.assertEqual({k: v for k, v in read().items() if k != "statusLine"},
+                         {k: v for k, v in old.items() if k != "statusLine"})
+        mine = read()
+        del mine["statusLine"]["refreshInterval"]  # the person's own choice afterwards stays
+        write(mine)
+        self.assertNotIn("status line updated", start())
+        self.assertEqual(read(), mine)
+
+        theirs = {"statusLine": {"type": "command", "command": "printf mine"}}
+        write(theirs)
+        os.remove(mark)
+        self.assertNotIn("status line updated", start())  # not sensei's line: left alone
+        self.assertEqual(read(), theirs)
+
+
 class Banner(unittest.TestCase):
     def test_session_start_greets_the_person(self):
         r = two_sessions()

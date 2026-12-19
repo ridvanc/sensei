@@ -22,6 +22,10 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.3**: güncellemeden sonra çalıştırılacak bir şey yok.
+- Eski bir sensei'nin kurduğu durum satırı sonraki oturum açılışında bir kez güncellenir; banner neyin değiştiğini söyler (0.12.0'dan: 5 saniyelik yenileme, Windows'ta ileri eğik çizgiler). Sonradan değiştirdiğin ayar senin bıraktığın gibi kalır.
+- `/sensei:setup`, durum satırı zaten kurulu olsa da odak görünümünü sorar.
+
 **0.12.2**: Windows'ta durum satırı.
 - Claude Code Windows'ta durum satırı komutunu Git Bash'te çalıştırır, Git Bash de ters eğik çizgileri yutar: `statusline --install` artık yolları ileri eğik çizgiyle yazar; sensei'den önceki durum satırın da Git Bash'te çalışır. Windows'ta daha önce kurduysan `statusline --install`'ı bir kez daha koş.
 
@@ -384,6 +388,10 @@ claude plugin list
 ```
 
 `--plugin-dir` ve yerel klonla çalışıyorsan `git pull` yeterli. Kurulu git hook'ları yeni sürümü kendileri bulur.
+
+Güncellemeden sonra çalıştırılacak başka bir şey yok. İlk oturum sensei'nin önceden kurduklarını günceller: git hook'larını ve durum satırını bir kez (banner neyin değiştiğini söyler). Masaüstü uygulamasında ve VS Code'da durum çubuğu eklentiyle gelir. Odak görünümü senin seçimin: `/sensei:setup` sorar, ya da `gate.py focus --install` koş.
+
+Claude Code, Anthropic'in olmayan bir marketplace'i yalnızca sen isteyince günceller. Yeni sürümleri iki komut olmadan açılışta almak için `/plugin`'i aç, `sensei-marketplace`'i seç ve Enable auto-update de.
 
 Kaldırma:
 

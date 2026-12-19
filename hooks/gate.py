@@ -1452,10 +1452,18 @@ def cmd_session_start(inp):
         if hooks_note:
             out.append(hooks_note)
 
+    try:
+        upgraded = upgrade_statusline()
+    except Exception:  # sensei's own upkeep never stands in the way of a session
+        upgraded = ""
+    if upgraded:
+        banner = "%s\n%s" % (banner, upgraded) if banner else upgraded
     if banner:  # for the person: a glance at the gates, no model tokens
-        print(json.dumps({"systemMessage": banner, "hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": clip("\n".join(out), CONTEXT_CHARS)}},
-            ensure_ascii=False))
+        msg = {"systemMessage": banner}
+        if out:
+            msg["hookSpecificOutput"] = {"hookEventName": "SessionStart",
+                                         "additionalContext": clip("\n".join(out), CONTEXT_CHARS)}
+        print(json.dumps(msg, ensure_ascii=False))
     elif out:
         print(clip("\n".join(out), CONTEXT_CHARS))
     return 0
@@ -3001,6 +3009,26 @@ TASK_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"  # without it the terminal CLI has no
 # Claude Code reruns the status line after each new message; between them, a long test run or a quiet
 # session, it waits. This many seconds keeps the line current then too (a run costs about 0.1 s).
 STATUS_REFRESH = 5
+# What an installed status line has. Bump it when an install needs something new: the next session
+# start brings an older install up to it once (upgrade_statusline).
+STATUSLINE_VERSION = 1
+
+
+def launcher_text(previous):
+    return LAUNCHER % (os.path.abspath(__file__), previous or "", inspect.getsource(git_bash))
+
+
+def write_text(path, text):
+    """Write a file whole or not at all: Claude Code may read it at any moment."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def write_settings(path, settings):
+    write_text(path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
 
 
 def install_statusline(remove=False, combine=False):
@@ -3065,10 +3093,8 @@ def install_statusline(remove=False, combine=False):
             return 1
         previous = current
     if not remove:
-        os.makedirs(home, exist_ok=True)
-        with open(launcher, "w", encoding="utf-8") as f:
-            f.write(LAUNCHER % (os.path.abspath(__file__), (previous or {}).get("command") or "",
-                                inspect.getsource(git_bash)))
+        write_text(launcher, launcher_text((previous or {}).get("command")))
+        write_text(os.path.join(home, "statusline-version"), "%d\n" % STATUSLINE_VERSION)
         if previous:
             with open(saved, "w", encoding="utf-8") as f:
                 json.dump({"previous": previous}, f, indent=1)
@@ -3085,14 +3111,9 @@ def install_statusline(remove=False, combine=False):
         if isinstance(env, dict) and TASK_ENV not in env:
             env[TASK_ENV] = "1"
             task_list_on = True
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = "%s.%d.tmp" % (path, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, path)
+    write_settings(path, settings)
     if remove:
-        for mark in (saved, env_mark):
+        for mark in (saved, env_mark, os.path.join(home, "statusline-version")):
             if os.path.exists(mark):
                 os.remove(mark)
         print("sensei status line removed%s" % (": yours is back" if previous else ""))
@@ -3105,6 +3126,49 @@ def install_statusline(remove=False, combine=False):
                  "; Claude Code's task list turned on (env %s=1), the plan bar needs it" % TASK_ENV
                  if task_list_on else ""))
     return 0
+
+
+def upgrade_statusline():
+    """Session start: a status line an older sensei installed gets what this version adds, once:
+    the launcher, a refreshInterval (unless one is set) and, on Windows, forward slashes. A status
+    line that isn't sensei's is left alone. Returns a note for the person, or ""."""
+    home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+    launcher = os.path.join(home, "statusline.py")
+    mark = os.path.join(home, "statusline-version")
+    try:
+        with open(mark, encoding="utf-8") as f:
+            if int(f.read().strip() or "0") >= STATUSLINE_VERSION:
+                return ""
+    except (OSError, ValueError):
+        pass
+    if not os.path.isfile(launcher):
+        return ""  # never installed here
+    path = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            settings = json.load(f)
+    except (OSError, ValueError):
+        return ""  # unreadable right now: the next session tries again
+    current = settings.get("statusLine") if isinstance(settings, dict) else None
+    command = str(current.get("command", "")) if isinstance(current, dict) else ""
+    added = []
+    if launcher.replace("\\", "/") in command.replace("\\", "/"):
+        try:
+            with open(os.path.join(home, "statusline-previous.json"), encoding="utf-8") as f:
+                previous = (json.load(f).get("previous") or {}).get("command")
+        except (OSError, ValueError, AttributeError):
+            previous = None
+        write_text(launcher, launcher_text(previous))
+        if "refreshInterval" not in current:
+            current["refreshInterval"] = STATUS_REFRESH
+            added.append("it refreshes every %d s while Claude works" % STATUS_REFRESH)
+        if os.name == "nt" and "\\" in command:
+            current["command"] = command.replace("\\", "/")
+            added.append("it runs on Windows")
+        if added:
+            write_settings(path, settings)
+    write_text(mark, "%d\n" % STATUSLINE_VERSION)
+    return "🥋 sensei status line updated: %s" % " and ".join(added) if added else ""
 
 
 def cmd_statusline(args):

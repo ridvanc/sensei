@@ -20,6 +20,10 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.3**: nothing to run after an update.
+- A status line an older sensei installed is brought up to date at the next session start, once, and the banner says what changed (from 0.12.0: the 5-second refresh, and on Windows the forward slashes). A setting you change afterwards stays as you set it.
+- `/sensei:setup` asks about focus view even where the status line is already set up.
+
 **0.12.2**: the status line on Windows.
 - Claude Code runs a status line command in Git Bash on Windows, which drops backslashes: `statusline --install` now writes its paths with forward slashes, and a status line you had before sensei's runs in Git Bash too. Run `statusline --install` once more if you set it up on Windows before.
 
@@ -383,6 +387,10 @@ claude plugin list
 ```
 
 With `--plugin-dir` and a local clone, `git pull` is enough. The installed git hooks find the new version on their own.
+
+After the update there is nothing else to run. The first session brings what sensei set up before up to date: its git hooks, and its status line once (the banner says what changed). The status bar in the desktop app and VS Code comes with the plugin. Focus view stays your choice: `/sensei:setup` asks, or run `gate.py focus --install`.
+
+Claude Code updates a marketplace that isn't Anthropic's only when you ask. To get new versions at startup without the two commands, open `/plugin`, pick `sensei-marketplace` and choose Enable auto-update.
 
 Uninstall:
 

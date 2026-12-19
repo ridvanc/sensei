@@ -61,7 +61,7 @@ class Repo:
         if name == "session-start" and out.startswith("{"):
             # The context for the model, then the banner for the person.
             msg = json.loads(out)
-            out = msg["hookSpecificOutput"]["additionalContext"] + "\n" + msg.get("systemMessage", "")
+            out = msg.get("hookSpecificOutput", {}).get("additionalContext", "") + "\n" + msg.get("systemMessage", "")
         return p.returncode, out, p.stderr.decode()
 
     def tool(self, *args, **env):
@@ -505,3 +505,27 @@ class WindowsStatusLine(unittest.TestCase):
         given = {"CLAUDE_CODE_GIT_BASH_PATH": "/D/bash.exe"}
         self.assertEqual(gate.git_bash(given, lambda name: None, {"/D/bash.exe"}.__contains__), "/D/bash.exe")
         self.assertIsNone(gate.git_bash({}, lambda name: None, isfile))
+
+
+    def test_an_older_windows_install_gets_forward_slashes(self):
+        from unittest import mock
+        home = tempfile.mkdtemp()
+        sensei = os.path.join(home, ".claude", "sensei")
+        launcher = os.path.join(sensei, "statusline.py")
+        os.makedirs(sensei)
+        with open(launcher, "w", encoding="utf-8") as f:
+            f.write("# 0.12.0 launcher\n")
+        settings = os.path.join(home, ".claude", "settings.json")
+        old = r"C:\Python311\python.exe " + launcher.replace("/", "\\")
+        with open(settings, "w", encoding="utf-8") as f:
+            json.dump({"statusLine": {"type": "command", "command": old, "padding": 0}}, f)
+        with mock.patch.dict(os.environ, {"HOME": home, "SENSEI_HOME": sensei}), \
+                mock.patch.object(gate.os, "name", "nt"):
+            note = gate.upgrade_statusline()
+        with open(settings, encoding="utf-8") as f:
+            line = json.load(f)["statusLine"]
+        self.assertEqual(line["command"], "C:/Python311/python.exe " + launcher)
+        self.assertEqual(line["refreshInterval"], 5)
+        self.assertIn("it runs on Windows", note)
+        with open(launcher, encoding="utf-8") as f:
+            self.assertIn("def git_bash(", f.read())
