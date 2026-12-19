@@ -231,7 +231,7 @@ Separate tasks still belong in separate worktrees: `claude -w <name>`, or ask Cl
 - Claude Code's status line in the terminal, from `/sensei:setup` or `gate.py statusline --install` (`--combine` when you already have one: sensei's part comes after yours):
 
 ```
-🥋 sensei │ 📋 invoice export for accountants │ ▰▰▰▱▱▱▱▱ 40% Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here
+🥋 sensei │ 📋 invoice export for accountants │ ███░░░░░ 40% Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here
 ```
 
 These lines are for you; they cost no model tokens.

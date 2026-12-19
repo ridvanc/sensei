@@ -2733,14 +2733,14 @@ def card_intent(path):
 
 
 def progress_bar(done, total, width=8):
-    """'▰▰▰▱▱▱▱▱ 40%': the share of steps finished."""
+    """'███░░░░░ 40%': the share of steps finished, in block characters that stay legible at any size."""
     pct = int(round(100.0 * done / total)) if total else 0
     filled = int(round(width * done / total)) if total else 0
-    return paint("▰" * filled, "36") + paint("▱" * (width - filled), "2") + " %d%%" % pct
+    return paint("█" * filled, "36") + paint("░" * (width - filled), "2") + " %d%%" % pct
 
 
 def plan_progress(sid):
-    """'▰▰▰▱▱▱▱▱ 40% Writing the tests' from Claude Code's own task list, when it keeps one on disk:
+    """'███░░░░░ 40% Writing the tests' from Claude Code's own task list, when it keeps one on disk:
     the share of steps finished, then the step being worked on."""
     if not sid:
         return ""
@@ -2751,7 +2751,7 @@ def plan_progress(sid):
             items = json.load(f)
     except (OSError, ValueError):
         for d in (os.path.join(base, "tasks", sid), os.path.join(base, "tasks", "session-" + sid[:8])):
-            for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            for name in sorted(os.listdir(d), key=lambda n: (len(n), n)) if os.path.isdir(d) else []:
                 try:
                     with open(os.path.join(d, name), encoding="utf-8") as f:
                         items.append(json.load(f))

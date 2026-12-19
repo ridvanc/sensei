@@ -442,7 +442,7 @@ class PlanProgress(unittest.TestCase):
                        {"content": "Write tests", "status": "in_progress", "activeForm": "Writing tests"},
                        {"content": "Ship", "status": "pending", "activeForm": "Shipping"}], f)
         line = r.hook("statusline", {"session_id": A, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
-        self.assertIn("▰▰▰▱▱▱▱▱ 33% Writing tests", line)  # steps finished, then the one it is on
+        self.assertIn("███░░░░░ 33% Writing tests", line)  # steps finished, then the one it is on
         line = r.hook("statusline", {"session_id": B, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
         self.assertNotIn("%", line)  # another session's list is not this one's
 

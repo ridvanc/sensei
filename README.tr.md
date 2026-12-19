@@ -232,7 +232,7 @@ Ayrı işler yine ayrı worktree'lerde olmalı: `claude -w <ad>`, ya da Claude'd
 - Terminalde Claude Code'un durum satırı, `/sensei:setup` ya da `gate.py statusline --install` ile (zaten bir durum satırın varsa `--combine`: sensei'nin kısmı seninkinin arkasına gelir):
 
 ```
-🥋 sensei │ 📋 invoice export for accountants │ ▰▰▰▱▱▱▱▱ 40% Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here
+🥋 sensei │ 📋 invoice export for accountants │ ███░░░░░ 40% Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here
 ```
 
 Bu satırlar senin için; model token'ı harcamaz.
