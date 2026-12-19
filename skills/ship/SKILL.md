@@ -7,7 +7,7 @@ argument-hint: "[base branch, commit or PR number]"
 
 # Ship
 
-Take the work from "done in the editor" to "committed". Talk to the user in their language. Budget: about a minute. No verifier, no full suite (CI owns it), no helper scripts: git and the project's own commands only.
+Take the work from "done in the editor" to "committed". Talk to the user in their language. Budget: about a minute. No full suite (CI owns it), no helper scripts: git and the project's own commands only.
 
 Never push, open a PR or post anything without the user's yes in this conversation.
 
@@ -15,7 +15,7 @@ No rediscovery. What this conversation already knows (the files, why they change
 
 ## 0. Context, once
 
-Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). Usually `/sensei:do` already read them.
+Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). In a linked worktree without `.sensei/`, read the main worktree's. Usually `/sensei:do` already read them.
 
 ## 1. Scope
 

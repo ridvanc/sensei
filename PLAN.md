@@ -1,5 +1,7 @@
 # sensei — Claude Code plugin planı
 
+> **Durum (0.14, Aralık 2026).** Bu plan 0.5–0.12'nin kapı tabanlı tasarımını anlatıyor. 0.13.0'da yön değişti: hook'lar kaldırıldı, `do` ve `ship` yalnızca talimat. 0.14 kodu ve dokümanları buna hizaladı. Aşağıdaki "Talimat değil kapı" ilkesi ve hook'lara dayanan bölümler (Mimari, Token bütçesi, Plugin yapısı, Veri) artık geçerli değil; tarihçe olarak duruyor. Ayrıntı: "0.13 kararı: kapıdan talimata" bölümü.
+
 ## Hedef
 
 sensei'yi kuran geliştirici onu her işinde kullanır ve her seferinde kaliteli, bug'sız iş çıkarır.
@@ -25,7 +27,7 @@ Hedef kitle: mid ve senior developer. Yazılımı zaten biliyor; DI, SOLID, test
 
 ## İlkeler
 
-- **Talimat değil kapı.** Bug'sızlık talimatla gelmez. Doğrulama hook script'lerinde çalışır; kapı modelin "test koştum" demesine güvenmez, kontrolü kendisi koşar.
+- ~~**Talimat değil kapı.**~~ (0.13'te bırakıldı, aşağıya bak.) Bug'sızlık talimatla gelmez. Doğrulama hook script'lerinde çalışır; kapı modelin "test koştum" demesine güvenmez, kontrolü kendisi koşar.
 - **Yeşilken sessiz.** Kapı yalnızca kırmızıda konuşur: tek satır ve çıktının son kısmı. Coach varsayılan olarak sessiz kalır.
 - **Tören işin boyutuyla orantılı.** Boyut diff'ten ölçülür, modelin tahmininden değil. Küçük işe ek model çağrısı yapılmaz.
 - **Yeni komut eklenmez.** Her yeni akış `setup`, `do` ya da `ship`'in iç adımı, gizli bir skill ya da bir hook olur.
@@ -323,6 +325,16 @@ Durum (19 Aralık 2026): `prod-hardening` dalında, push edilmedi. 176 test yeş
 - Stack paketleri (.NET, React): kapı komutları, review kontrolleri, hook tarifleri.
 - Ekip modu (L4): ortak çıta, ortak metrik.
 - Büyüme: `progress` (journal ve repodaki kanıttan seviye haritası), `mission`.
+
+## 0.13 kararı: kapıdan talimata
+
+Ne değişti: hook'lar (edit check, Stop gate, commit gate, session ayrımı, plan hatırlatıcısı, status line) ve git hook'ları kaldırıldı. `do` ve `ship` testleri ve typecheck'i işin sonunda tek çağrıda kendileri koşar; geniş suite CI'ın işi.
+
+Changelog'daki gerekçeler: kapılar uzun işlerde zamanın çoğunu yiyordu (0.12.5: yavaş typecheck ve testler her edit'te koşuyordu; 0.12.6: reddedilen her commit gerçek ship'lerde 4–5 dakika bekliyordu; 0.12.8: uzun bir `do`'dan sonra ship dakikalarca sürüyordu). Hook'ların karmaşıklığı (paralel oturumlar, Windows, status line) her sürümde büyüdü.
+
+Bedeli: "doğrulanmamış iş imkânsız" hedefi artık yok. Doğrulama modelin akışa uymasına bağlı. Zorlama isteyen ekip bunu CI'a ya da kendi git hook'larına koyar.
+
+Açık soru: zorlamanın ucuz bir kısmı (ör. commit'te sadece secret ve silencer taraması, test koşmadan) geri gelmeli mi?
 
 ## Açık kararlar
 

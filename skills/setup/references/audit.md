@@ -29,7 +29,7 @@ Use the general-purpose agent with model `sonnet` for both. Each agent's prompt 
 
 ## 4. Write `.sensei/audit.md`
 
-Create `.sensei/` if missing. Use this shape. The SessionStart hook shows open priorities (`[ ]`) from an audit dated within 30 days; when one is done, mark it `[x]` so it stops showing:
+Create `.sensei/` if missing. Use this shape. `/sensei:do` with no words shows open priorities (`[ ]`) from an audit dated within 30 days; when one is done, mark it `[x]` so it stops showing:
 
 ```markdown
 # Sensei audit

@@ -44,7 +44,7 @@ Read `levels.md` (next to this file). Propose a level per track, L0 to L4, using
 
 ## 5. Write the profile
 
-Create `~/.claude/sensei/` if missing, then write `profile.md` in exactly this shape (the SessionStart hook parses the frontmatter and the `## Summary` and `## Levels` sections):
+Create `~/.claude/sensei/` if missing, then write `profile.md` in exactly this shape (`/sensei:do` and `/sensei:ship` read its `## Summary`; the coach reads the frontmatter and `## Levels`):
 
 ```markdown
 ---
@@ -75,7 +75,7 @@ updated: YYYY-MM-DD
 Free-form notes sensei collects over time.
 ```
 
-Keep Summary to at most 5 bullets: the hook injects it into every session.
+Keep Summary to at most 5 bullets: `do` and `ship` read it once per conversation.
 
 ## 6. Close
 

@@ -2,6 +2,8 @@
 
 A teammate's work is easier to use or cleaner than yours. The goal: every screen and file Claude builds gets the same quality, even when the teammate does not use Claude or sensei and never explains anything. Your job is to turn that screen into patterns that are written down, can be checked, and are applied from then on.
 
+`GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is three levels above this file's directory.
+
 Talk to the user in their language. Write `taste.md` in English, or in the team's language if it already uses it.
 
 ## 1. Collect the work

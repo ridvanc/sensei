@@ -69,4 +69,3 @@ Exit 3 means Node 18+, Playwright or its Chromium is missing (the message names 
 - Contracts list: `screens/Contracts.tsx` · `.sensei/ref/contracts-default.png`
 ```
 
-Add `token_paths` (theme and style files, where raw colors are allowed) to `.sensei/config.json`, so the consistency check stays quiet there.

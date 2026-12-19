@@ -1,19 +1,17 @@
 {
   "name": "sensei",
-  "version": "0.13.6",
-  "description": "Quality gates and a senior-peer workflow for Claude Code: three commands (setup, do, ship), hooks that verify every change, a screen pipeline, and a retro after each piece of work.",
+  "version": "0.14.0",
+  "description": "A senior-peer workflow for Claude Code: three commands (setup, do, ship), a fix flow that starts from a failing test, a screen pipeline that looks at the real screen, and team rules and patterns shared through .sensei/. No hooks.",
   "author": {
     "name": "ridvanc"
   },
   "license": "MIT",
   "keywords": [
-    "quality-gates",
-    "verification",
-    "hooks",
+    "workflow",
+    "code-review",
     "craft",
     "ux",
-    "review",
-    "retro",
+    "team-rules",
     "developer-growth"
   ]
 }

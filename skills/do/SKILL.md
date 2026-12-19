@@ -20,7 +20,7 @@ These hold in every flow below, craft and fix included.
 
 ## Context, once
 
-Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work).
+Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). If `team.md` has `## Extends`, read the `team.md` of each repo it lists too; its own rules win. In a linked worktree without `.sensei/`, read the main worktree's.
 
 ## 0. No request
 
