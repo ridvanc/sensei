@@ -13,8 +13,6 @@ Never push, open a PR or post anything without the user's yes in this conversati
 
 No rediscovery. What this conversation already knows (the files, why they changed, the commands in `.sensei/config.json`, results already printed) is not looked up again. Read a reference file only when its step runs.
 
-Put the steps in your task list (the app's plan list, TodoWrite or TaskCreate) and advance it as each finishes.
-
 ## 0. Context, once
 
 Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). Usually `/sensei:do` already read them.

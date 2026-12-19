@@ -30,7 +30,7 @@ Do the work, then look at the screen once. No checklist passes, no scoring round
 1. **Understand**: for a new screen only, at most four questions in one batch, with your guesses filled in. A change asks nothing it can infer from the repo.
 2. **Reference**: build with the components, tokens and words of `.sensei/ui.md` and the neighbouring screens; do not invent a new style.
 3. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
-4. **Look once**: render the real parent screen (a throwaway test with faked data, a browser tool, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up) and read what the user would see. Fix what is broken; keep anything else as a suggestion for the close.
+4. **Look once**: render the real parent screen (a throwaway test with faked data, a browser tool, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up) and read what the user would see. Fix what is broken; keep anything else as a suggestion for the close. At most two render runs: if the second still fails on the fake data rather than the screen, stop rendering and say so in the close.
 
 ### Too much on screen
 

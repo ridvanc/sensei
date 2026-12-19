@@ -65,7 +65,7 @@ The first line of your reply is always the announcement, before any finding, que
 
 > → **fix**: stack trace and a clear wrong value. Reproducing it first. (Say "just do it" to skip the process.)
 
-Work with more than one step gets a plan right after the announcement, in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have): one short imperative item per step, the first in progress. Do not wait for approval: start at once, and advance the list as each step finishes, so the user always sees where the work stands. When the plan changes, rewrite the list.
+Large work only gets a plan right after the announcement, in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have): one short imperative item per step, advanced as each finishes. Small and medium work keep no task list: start at once.
 
 Then read the chosen flow's file and follow it. For **fix** the order holds even when the cause is obvious: the failing test comes before the fix, in your reply and in the code.
 
@@ -73,9 +73,9 @@ Then read the chosen flow's file and follow it. For **fix** the order holds even
 
 ## 5. Direct
 
-Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked.
+Do the task as a strong senior engineer would: read the code you change and its callers, match the local patterns, keep the diff to what was asked. Do not inspect or convert line endings: the editor keeps them. Never give two files names that differ only in case.
 
-Checks are batched, in every flow. Every test or typecheck run pays the tool's start-up (tens of seconds in a large repo), so while building, run nothing; when the code is written, run the work's test files and any throwaway render in one test command, then the typecheck once. A fix after that reruns only what failed. Never run `commands.test_fast` or the full suite here: CI owns the wide run.
+Checks are batched, in every flow. Every test or typecheck run pays the tool's start-up (tens of seconds in a large repo), so while building, run nothing; when the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns only what failed. Never run `commands.test_fast` or the full suite here: CI owns the wide run.
 
 ## 5b. Rule
 

@@ -20,6 +20,11 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.13.2**: fewer turns.
+- Task list only for large work; `ship` keeps none.
+- Tests and typecheck in one shell call; at most two throwaway renders.
+- No line-ending checks; no file names that differ only in case.
+
 **0.13.1**: no git hooks, no wide test run.
 - `/sensei:setup` installs no git hooks, and removes the sensei blocks an older version left: commits run no Python.
 - `do` and `ship` never run `test_fast` or the full suite: typecheck and the work's own test files only. CI owns the wide run.

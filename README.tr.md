@@ -22,6 +22,11 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.13.2**: daha az tur.
+- Görev listesi sadece büyük işte; `ship` hiç tutmaz.
+- Testler ve typecheck tek shell çağrısında; en fazla iki geçici render.
+- Satır sonu kontrolü yok; sadece büyük-küçük harfle ayrılan dosya adı yok.
+
 **0.13.1**: git hook yok, geniş test koşusu yok.
 - `/sensei:setup` git hook kurmaz, eski sürümün bıraktığı sensei bloklarını siler: commit'te Python koşmaz.
 - `do` ve `ship` `test_fast` ya da tam suite koşmaz: sadece typecheck ve işin kendi test dosyaları. Geniş koşu CI'da.
