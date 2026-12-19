@@ -67,7 +67,7 @@ Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one 
 
 ## 5d. Status line
 
-Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (task, plan step, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json` and never replaces one you have." On yes: `GATE statusline --install`. Exit 3 means the user has their own status line: show the line from the output that says how to add sensei's part, and change nothing.
+Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (task, plan step, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json` and never replaces one you have." On yes: `GATE statusline --install`. Exit 3 means the user has a status line of their own: ask once whether sensei's part should show after it. On yes: `GATE statusline --install --combine`; `GATE statusline --remove` later puts theirs back as it was.
 
 ## 6. Audit
 
@@ -83,6 +83,6 @@ In a code block:
 🧭 Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
 🔍 Checks      <globs>, or none
 🪝 Git hooks   installed | appended | skipped
-📟 Status line installed | yours kept | skipped
+📟 Status line installed | after yours | skipped
 👉 Next        /sensei:do <your next task>
 ```

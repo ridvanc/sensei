@@ -38,7 +38,7 @@ One script, many entry points:
     defect "<symptom>" (--at <file>:<line> | --introduced <sha>)  record an escaped bug in defects.md
     mine                this session's uncommitted files, other sessions' files, and files no edit explains
     claim <file>... | --all  take files over from another session (only on the user's word)
-    statusline          Claude Code status line (stdin: its JSON); --install / --remove in ~/.claude/settings.json
+    statusline          Claude Code status line (stdin: its JSON); --install [--combine] / --remove in ~/.claude/settings.json
 
 Gates are off unless the repo has .sensei/config.json. Green is silent.
 Python 3.8+, standard library only.
@@ -429,6 +429,16 @@ def tail(text, n=MAX_LINES):
     if len(lines) > n:
         lines = ["..."] + lines[-n:]
     return "\n".join(lines)
+
+
+def short(text, limit):
+    """One line for a person: cut at a word, marked with an ellipsis."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp > limit // 2 else cut).rstrip(" ,.;:-") + "…"
 
 
 def clip(text, limit):
@@ -1356,13 +1366,13 @@ def status_banner(st, sid, intent="", others=0):
     green = st.get("green") or {}
     pending = turn_touched(st, sid)
     if st.get("unverified"):
-        parts.append("⚠️ unverified: %s" % clip(st["unverified"].get("reason") or "", 40))
+        parts.append("⚠️ unverified: %s" % short(st["unverified"].get("reason") or "", 40))
     elif pending:
         parts.append("✏️ %d file%s to verify" % (len(pending), "" if len(pending) == 1 else "s"))
     elif green.get("ts"):
         parts.append("✅ verified %s" % ago(green["ts"]))
     if intent:
-        parts.append("📋 " + clip(intent, 48))
+        parts.append("📋 " + short(intent, 48))
     if others:
         parts.append("👥 %d other session%s here" % (others, "" if others == 1 else "s"))
     return " · ".join(parts)
@@ -2459,15 +2469,17 @@ def plan_progress(sid):
         return ""
     done = sum(1 for i in items if i["status"] == "completed")
     now = next((i for i in items if i["status"] == "in_progress"), None)
-    text = (now.get("activeForm") or now.get("subject") or now.get("content") or "") if now else ""
-    return "▶ %d/%d%s" % (done, len(items), " " + clip(text, 32) if text else "")
+    if not now:
+        return "▶ %d/%d done" % (done, len(items))
+    text = now.get("activeForm") or now.get("subject") or now.get("content") or ""
+    return "▶ %d/%d%s" % (items.index(now) + 1, len(items), " " + short(text, 32) if text else "")
 
 
-def status_line(inp):
+def status_line(inp, quiet_off=False):
     cwd = (inp.get("workspace") or {}).get("current_dir") or inp.get("cwd") or os.getcwd()
     root = repo_root(cwd)
     if not root or not os.path.isfile(config_path(root)):
-        return paint("🥋 sensei off", "2")
+        return "" if quiet_off else paint("🥋 sensei off", "2")
     cfg = load_config(root)
     if not cfg:
         return paint("🥋 sensei ⚠️ .sensei/config.json is broken: gates off", "33")
@@ -2476,7 +2488,7 @@ def status_line(inp):
     parts = [paint("🥋 sensei", "1;36")]
     intent = card_intent(task_card(root, st, sid)[0])
     if intent:
-        parts.append("📋 " + clip(intent, 40))
+        parts.append("📋 " + short(intent, 40))
     plan = plan_progress(sid)
     if plan:
         parts.append(plan)
@@ -2487,7 +2499,7 @@ def status_line(inp):
         parts.append(paint("⏳ %s %s" % (running[0].get("what", "tests"),
                                          duration(time.time() - running[0].get("since", time.time()))), "33"))
     elif st.get("unverified"):
-        parts.append(paint("⚠️ unverified: %s" % clip(st["unverified"].get("reason") or "", 30), "33"))
+        parts.append(paint("⚠️ unverified: %s" % short(st["unverified"].get("reason") or "", 30), "33"))
     elif pending:
         parts.append(paint("✏️ %d to verify" % len(pending), "33"))
     elif green.get("ts"):
@@ -2504,10 +2516,12 @@ def status_line(inp):
 
 
 LAUNCHER = '''#!/usr/bin/env python3
-"""sensei status line: runs the newest installed sensei's `gate.py statusline`."""
+"""sensei status line: runs the newest installed sensei's `gate.py statusline`, after the
+status line that was there before sensei's, if any."""
 import glob, json, os, subprocess, sys
 
 HINT = %r
+PREVIOUS = %r
 
 
 def version(gate):
@@ -2518,28 +2532,46 @@ def version(gate):
         return (0,)
 
 
+data = sys.stdin.buffer.read()
+out = []
+if PREVIOUS:
+    try:
+        p = subprocess.run(PREVIOUS, shell=True, input=data, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=3)
+        prev = p.stdout.decode("utf-8", "replace").rstrip("\\n")
+        if prev.strip():
+            out.append(prev)
+    except Exception:
+        pass
 cands = glob.glob(os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache", "*", "sensei", "*",
                                "hooks", "gate.py"))
 if os.path.isfile(HINT):
     cands.append(HINT)
-if not cands:
-    print("sensei not found")
-    sys.exit(0)
-try:
-    p = subprocess.run([sys.executable, max(cands, key=version), "statusline"], input=sys.stdin.buffer.read(),
-                       stdout=subprocess.PIPE, timeout=5)
-    sys.stdout.buffer.write(p.stdout)
-except Exception:
-    print("sensei")
+line = ""
+if cands:
+    try:
+        args = [sys.executable, max(cands, key=version), "statusline"] + (["--quiet-off"] if PREVIOUS else [])
+        p = subprocess.run(args, input=data, stdout=subprocess.PIPE, timeout=5)
+        line = p.stdout.decode("utf-8", "replace").strip("\\n")
+    except Exception:
+        line = "sensei"
+elif not PREVIOUS:
+    line = "sensei not found"
+if line:
+    out.append(line)
+sep = "\\n" if out and "\\n" in out[0] else " \\u2502 "
+sys.stdout.write(sep.join(out) + "\\n")
 '''
 
 
-def install_statusline(remove=False):
+def install_statusline(remove=False, combine=False):
     """Claude Code's status line (terminal): sensei's line, through a launcher in ~/.claude/sensei
-    that finds the newest installed sensei, so plugin updates do not break it. Never replaces a
-    status line the user already has."""
+    that finds the newest installed sensei, so plugin updates do not break it. A status line the
+    user already has is never replaced: `combine` shows sensei's line after it, and remove puts
+    it back as it was."""
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
     launcher = os.path.join(home, "statusline.py")
+    saved = os.path.join(home, "statusline-previous.json")
     path = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -2554,29 +2586,56 @@ def install_statusline(remove=False):
         return 1
     current = settings.get("statusLine")
     ours = isinstance(current, dict) and launcher in str(current.get("command", ""))
+    try:
+        with open(saved, encoding="utf-8") as f:
+            previous = json.load(f).get("previous")
+    except (OSError, ValueError, AttributeError):
+        previous = None
+    if not isinstance(previous, dict) or not ours:
+        previous = None  # a saved line counts only while sensei's launcher is the one in use
     command = "%s %s" % (quote_arg(sys.executable), quote_arg(launcher))
     if remove:
         if not ours:
             print("sensei's status line is not installed")
             return 0
-        del settings["statusLine"]
+        if previous:
+            settings["statusLine"] = previous
+        else:
+            del settings["statusLine"]
     elif current and not ours:
-        print("A status line is already set (%s); sensei left it alone. To add sensei's part, run "
-              "`%s` in your own status line script and print what it prints."
-              % (current.get("command") if isinstance(current, dict) else current, command))
-        return 3
-    else:
+        if not combine:
+            print("A status line is already set (%s); sensei left it alone. `%s statusline --install "
+                  "--combine` shows sensei's part after it; `statusline --remove` puts yours back as it was."
+                  % (current.get("command") if isinstance(current, dict) else current,
+                     quote_arg(os.path.abspath(__file__))))
+            return 3
+        if not (isinstance(current, dict) and current.get("command")):
+            print("The status line in %s is not a command: not changed" % path, file=sys.stderr)
+            return 1
+        previous = current
+    if not remove:
         os.makedirs(home, exist_ok=True)
         with open(launcher, "w", encoding="utf-8") as f:
-            f.write(LAUNCHER % os.path.abspath(__file__))
-        settings["statusLine"] = {"type": "command", "command": command, "padding": 0}
+            f.write(LAUNCHER % (os.path.abspath(__file__), (previous or {}).get("command") or ""))
+        if previous:
+            with open(saved, "w", encoding="utf-8") as f:
+                json.dump({"previous": previous}, f, indent=1)
+        elif os.path.exists(saved):
+            os.remove(saved)
+        settings["statusLine"] = {"type": "command", "command": command,
+                                  "padding": (previous or {}).get("padding", 0)}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(settings, f, indent=2, ensure_ascii=False)
         f.write("\n")
     os.replace(tmp, path)
-    print("sensei status line removed" if remove else "sensei status line installed: restart Claude Code to see it")
+    if remove:
+        if os.path.exists(saved):
+            os.remove(saved)
+        print("sensei status line removed%s" % (": yours is back" if previous else ""))
+    else:
+        print("sensei status line installed%s: restart Claude Code to see it" % (", after yours" if previous else ""))
     return 0
 
 
@@ -2584,9 +2643,9 @@ def cmd_statusline(args):
     """Claude Code statusLine command: one line for the person. Runs often, so it reads state
     only: no tests, no fingerprint. --install / --remove change ~/.claude/settings.json."""
     if "--install" in args or "--remove" in args:
-        return install_statusline(remove="--remove" in args)
+        return install_statusline(remove="--remove" in args, combine="--combine" in args)
     try:
-        line = status_line(read_stdin_json())
+        line = status_line(read_stdin_json(), quiet_off="--quiet-off" in args)
     except Exception:
         line = "🥋 sensei"
     print(line)

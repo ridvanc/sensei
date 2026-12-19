@@ -25,7 +25,7 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 **0.12.0**: aynı klasörde birden fazla Claude oturumu ve iş sürerken görünen durum.
 - Paralel oturumlar: sensei hangi dosyayı hangi oturumun düzenlediğini bilir. Bir oturum başka bir oturumun commit'lenmemiş dosyasını düzenleyemez: düzenleme, dosyanın kimde olduğu ve ne zamandan beri olduğuyla reddedilir; `gate.py claim <dosya>` senin sözünle devreder. Tur sonu testleri yalnızca bir şey değiştiren oturum için koşar; başka oturumun dosyalarından gelen kırmızı "düzeltilmez", adıyla söylenir. Commit kapısı başka oturumun stage'lenmiş dosyalarını reddeder; başka oturumun işi kırmızıyken bile bir oturum kendi doğrulanmış dosyalarını commit'ler (`Sensei-Verified: build,test,carried`). `gate.py mine`, `ship`'e neyi stage'leyeceğini söyler. Paylaşılan dalda görev kartı oturum başınadır. Oturum başında Claude diğer oturumun ne üzerinde çalıştığını duyar ve ayrı iş için worktree önerir. Biten oturumun dosyaları serbest kalır. `"gates": {"sessions": false}` kapatır.
 - Önce plan: birden fazla adımlı iş Claude'un görev listesinde bir planla başlar ve beklemeden devam eder; liste güncel kalır.
-- Durum satırı: `gate.py statusline --install` (setup önerir) görevi, plan adımını, koşan ya da yeşil testleri, doğrulanacak dosyaları ve diğer oturumları gösterir. Senin durum satırını asla değiştirmez.
+- Durum satırı: `gate.py statusline --install` (setup önerir) görevi, plan adımını, koşan ya da yeşil testleri, doğrulanacak dosyaları ve diğer oturumları gösterir. Senin durum satırını asla değiştirmez: `--install --combine` sensei'nin kısmını seninkinin arkasına ekler, `--remove` seninkini geri koyar.
 - Görünen kapılar: oturum başında bir banner, turun testleri geçince ✅, işi geri gönderince ❌ satırı ve `/sensei:do` için ikonlu pano. Hepsi senin için; model token'ı harcamaz.
 - Düzeltme: `"gates": {"edit": false}` artık tur sonu testlerini de kapatmıyor.
 
@@ -228,7 +228,7 @@ Ayrı işler yine ayrı worktree'lerde olmalı: `claude -w <ad>`, ya da Claude'd
 - Oturum başı: `🥋 sensei · 🛡️ gates on · ✅ verified 3m ago · 📋 <görev> · 👥 1 other session here`.
 - Plan: birden fazla adımlı iş Claude'un görev listesinde bir planla başlar ve beklemeden devam eder.
 - Tur sonu: `🥋 sensei ✅ fast tests green in 12s · 3 files verified` ya da `❌ tests red: sent back to Claude to fix (try 1 of 2)`.
-- Terminalde Claude Code'un durum satırı, `/sensei:setup` ya da `gate.py statusline --install` ile:
+- Terminalde Claude Code'un durum satırı, `/sensei:setup` ya da `gate.py statusline --install` ile (zaten bir durum satırın varsa `--combine`: sensei'nin kısmı seninkinin arkasına gelir):
 
 ```
 🥋 sensei │ 📋 invoice export for accountants │ ▶ 2/5 Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here │ Opus

@@ -3,6 +3,7 @@ session's uncommitted work. Plus the status line the person sees while the work 
 
 import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -237,27 +238,45 @@ class StatusLine(unittest.TestCase):
         self.assertIn("⏳ test_fast", self.line(r, A))
 
     def test_install_keeps_a_status_line_the_user_has(self):
-        r = Repo()
+        r = two_sessions()
         home = os.path.join(r.root, ".home", "user")
         settings = os.path.join(home, ".claude", "settings.json")
         env = {"HOME": home, "USERPROFILE": home}
+
+        def read():
+            with open(settings, encoding="utf-8") as f:
+                return json.load(f)
+
+        def show(cwd):
+            cmd = read()["statusLine"]["command"]
+            p = subprocess.run(cmd, shell=True, cwd=r.root, env=r.env({**env, "NO_COLOR": "1"}),
+                               input=json.dumps({"session_id": A, "workspace": {"current_dir": cwd}}).encode(),
+                               stdout=subprocess.PIPE)
+            return p.stdout.decode().strip()
+
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)
-        with open(settings, encoding="utf-8") as f:
-            cmd = json.load(f)["statusLine"]["command"]
-        self.assertIn("statusline.py", cmd)
-        launcher = os.path.join(r.home, "statusline.py")
-        self.assertTrue(os.path.isfile(launcher))
+        self.assertIn("statusline.py", read()["statusLine"]["command"])
+        self.assertTrue(show(r.root).startswith("🥋 sensei"))
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)  # again: same line, no harm
         self.assertEqual(r.tool("statusline", "--remove", **env)[0], 0)
-        with open(settings, encoding="utf-8") as f:
-            self.assertNotIn("statusLine", json.load(f))
+        self.assertNotIn("statusLine", read())
+
+        mine = {"type": "command", "command": "printf mine", "padding": 1}
         with open(settings, "w", encoding="utf-8") as f:
-            json.dump({"statusLine": {"type": "command", "command": "my-line"}, "theme": "dark"}, f)
+            json.dump({"statusLine": mine, "theme": "dark"}, f)
         code, out, _ = r.tool("statusline", "--install", **env)
         self.assertEqual(code, 3)
         self.assertIn("sensei left it alone", out)
-        with open(settings, encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["statusLine"]["command"], "my-line")
+        self.assertEqual(read()["statusLine"], mine)
+
+        self.assertEqual(r.tool("statusline", "--install", "--combine", **env)[0], 0)
+        self.assertTrue(show(r.root).startswith("mine │ 🥋 sensei"), show(r.root))
+        plain = Repo()  # no sensei in this repo: their line alone
+        self.assertEqual(show(plain.root), "mine")
+        self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)  # reinstall keeps theirs
+        self.assertTrue(show(r.root).startswith("mine │ "))
+        self.assertEqual(r.tool("statusline", "--remove", **env)[0], 0)
+        self.assertEqual(read(), {"statusLine": mine, "theme": "dark"})
 
 
 class Banner(unittest.TestCase):
@@ -284,7 +303,7 @@ class PlanProgress(unittest.TestCase):
                        {"content": "Write tests", "status": "in_progress", "activeForm": "Writing tests"},
                        {"content": "Ship", "status": "pending", "activeForm": "Shipping"}], f)
         line = r.hook("statusline", {"session_id": A, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
-        self.assertIn("▶ 1/3 Writing tests", line)
+        self.assertIn("▶ 2/3 Writing tests", line)  # the step it is on, not the steps done
         line = r.hook("statusline", {"session_id": B, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
         self.assertNotIn("▶", line)  # another session's list is not this one's
 
