@@ -20,6 +20,11 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.7**: screen work keeps its quality on the short path.
+- Screen work always reads the craft skill before the first edit; a fast run had skipped it.
+- A "too crowded" request gets a fixed target: one summary line at rest that opens from its header, opening by itself on anything blocking, the same layout for one item as for many, one detail open at a time. Shared lists go in the shared components folder; the open/close rules get one small test.
+- Before done the real parent screen is rendered once, not only the new piece.
+
 **0.12.6**: a shorter ship.
 - The commit gate runs the tests last: a commit it refuses for a missing review, a staged secret or another session's file no longer waits minutes for tests first. In real ships that was 4–5 minutes per refused commit.
 - Ship's check is sized: `test_fast` for small and medium work, the full `test` only for large. It runs once, on the final staged diff; a stash or edit after it made the commit gate run the tests again.

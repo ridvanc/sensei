@@ -22,6 +22,11 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.7**: ekran işi kısa yolda da kalitesini korur.
+- Ekran işi ilk düzenlemeden önce her zaman craft skill'ini okur; hızlı bir koşu onu atlamıştı.
+- "Ekran çok kalabalık" isteğinin hedefi sabit: dururken tek özet satırı, başlıktan açılıp kapanır; engelleyen bir şey olunca kendiliğinden açılır; tek öğe de çok öğe de aynı düzende; aynı anda tek detay açık. Ortak listeler ortak bileşen klasörüne gider; açma/kapama kuralı tek küçük test alır.
+- Bitmeden önce sadece yeni parça değil, gerçek üst ekran bir kez render edilir.
+
 **0.12.6**: daha kısa ship.
 - Commit gate testleri en sona bırakır: eksik review, stage'lenmiş bir secret veya başka oturumun dosyası yüzünden reddedilecek bir commit artık önce dakikalarca test beklemez. Gerçek ship'lerde bu, reddedilen her commit için 4–5 dakikaydı.
 - Ship'in kontrolü boyuta göre: küçük ve orta işte `test_fast`, tam `test` sadece büyük işte. Bir kez, son stage'lenmiş diff üzerinde koşar; ondan sonra yapılan stash veya düzenleme commit gate'e testleri yeniden koşturuyordu.

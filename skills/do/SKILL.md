@@ -23,12 +23,13 @@ If `$ARGUMENTS` is empty, follow `references/status.md` and stop.
 
 ## 2. Pick one flow
 
-First row that fits:
+First row that fits. Screen work always reads `../craft/SKILL.md` before the first edit: it is the short path, not an extra step.
 
 | The request is about… | Signals | Flow |
 |---|---|---|
 | Something broken | error, stack trace, "doesn't work", "wrong value" | `../fix/SKILL.md` |
 | A new screen or user-facing feature | "add a screen", "new page", "build a…" | `../craft/SKILL.md`, new |
+| Too much on a screen | "crowded", "cluttered", "group these", "too many alerts" | `../craft/SKILL.md`, change, with its "Too much on screen" rule |
 | Changing an existing screen or feature | "add a column/filter to…", "change how … works" | `../craft/SKILL.md`, change |
 | An existing screen they dislike | "I don't like", "redo", "confusing" | `../craft/SKILL.md`, redesign |
 | Works but feels rough | "make it nicer", "more professional", "polish" | `../craft/SKILL.md`, polish |

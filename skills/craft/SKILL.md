@@ -37,6 +37,18 @@ Talk to the user in their language. The files below are in `references/`, next t
 
 Changes to an existing screen skip step 7: its existing tests cover it. Small ones skip step 5 too: look at the changed state, polish once.
 
+### Too much on screen
+
+When the request is that a screen is crowded, or that its alerts, banners or notes should be grouped, the goal is the resting state: what the screen shows when it opens and the user does nothing.
+
+- Resting state: one summary line, with a title, the count and a short tag for each kind ("Needs attention (4) · Invalid · Rejected 2 · Pending"). The whole group opens and closes from that line.
+- Anything that blocks the user's next step (invalid fields, an error) opens the group by itself, also when it appears later.
+- One item gets the same layout as many.
+- At most one item's details open at a time; every existing action stays reachable from its row.
+- When other screens show the same kind of list, build it once in the shared components folder and use it here.
+- The open and close rules are logic: give them one small test of a pure function. The layout gets no test.
+- Before done, render the real parent screen once (its existing test, a throwaway render, or the app): a page with only the new piece misses errors in the parent.
+
 Done means: the score is at or above the bar, every state was seen, no console errors, no critical axe findings, and for a new screen the state spec is green.
 
 ## Close
