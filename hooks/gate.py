@@ -1252,11 +1252,13 @@ PLAN_NUDGE = ("[sensei] More than one step? Put the steps in your task list befo
 PLAN_TOOLS = ("TaskCreate", "TaskUpdate", "TodoWrite")
 PLAN_LATE = ("[sensei] No task list for this request yet. If it has more than one step, put them in your task "
              "list now (TaskCreate, after ToolSearch \"select:TaskCreate,TaskUpdate\" if it is deferred; TodoWrite; "
-             "or the app's plan list), mark what is done, then go on: the user follows the work there.")
+             "or the app's plan list; with none of these, a short numbered plan in your reply), mark what is done, "
+             "then go on: the user follows the work there.")
 PLAN_NOW = ("[sensei] This request has more than one step. Before the first change, put them in your task list, "
             "one task per step: TaskCreate (load it first with ToolSearch \"select:TaskCreate,TaskUpdate\" if it is "
-            "deferred), TodoWrite, or the app's plan list if you have one. Then start at once and mark each task "
-            "done as it finishes: the user follows the work in the status line.")
+            "deferred), TodoWrite, or the app's plan list if you have one; with none of these, a short numbered "
+            "plan in your first reply. Then start at once and mark each task done as it finishes: the user "
+            "follows the work in the status line.")
 STEP_MARK = re.compile(r"(?:^|\s)(?:\d+[.)]|[-*•])\s+\S")
 
 
@@ -2947,14 +2949,20 @@ sys.stdout.write(sep.join(out) + "\\n")
 '''
 
 
+TASK_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"  # without it the terminal CLI has no task list to show
+
+
 def install_statusline(remove=False, combine=False):
     """Claude Code's status line (terminal): sensei's line, through a launcher in ~/.claude/sensei
     that finds the newest installed sensei, so plugin updates do not break it. A status line the
     user already has is never replaced: `combine` shows sensei's line after it, and remove puts
-    it back as it was."""
+    it back as it was. The plan bar needs Claude Code's task list, off by default in the terminal:
+    install turns it on (env CLAUDE_CODE_ENABLE_TODO_TOOLS) unless the user set it, and remove
+    takes back only what install added."""
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
     launcher = os.path.join(home, "statusline.py")
     saved = os.path.join(home, "statusline-previous.json")
+    env_mark = os.path.join(home, "statusline-env.json")
     path = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -2977,13 +2985,20 @@ def install_statusline(remove=False, combine=False):
     if not isinstance(previous, dict) or not ours:
         previous = None  # a saved line counts only while sensei's launcher is the one in use
     command = "%s %s" % (quote_arg(sys.executable), quote_arg(launcher))
+    env = settings.get("env")
+    task_list_on = False
     if remove:
-        if not ours:
+        took_env = os.path.exists(env_mark) and isinstance(env, dict) and env.get(TASK_ENV) == "1"
+        if took_env:
+            del env[TASK_ENV]
+            if not env:
+                del settings["env"]
+        if not ours and not took_env:
             print("sensei's status line is not installed")
             return 0
-        if previous:
+        if ours and previous:
             settings["statusLine"] = previous
-        else:
+        elif ours:
             del settings["statusLine"]
     elif current and not ours:
         if not combine:
@@ -3007,6 +3022,11 @@ def install_statusline(remove=False, combine=False):
             os.remove(saved)
         settings["statusLine"] = {"type": "command", "command": command,
                                   "padding": (previous or {}).get("padding", 0)}
+        if env is None:
+            env = settings["env"] = {}
+        if isinstance(env, dict) and TASK_ENV not in env:
+            env[TASK_ENV] = "1"
+            task_list_on = True
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as f:
@@ -3014,11 +3034,18 @@ def install_statusline(remove=False, combine=False):
         f.write("\n")
     os.replace(tmp, path)
     if remove:
-        if os.path.exists(saved):
-            os.remove(saved)
+        for mark in (saved, env_mark):
+            if os.path.exists(mark):
+                os.remove(mark)
         print("sensei status line removed%s" % (": yours is back" if previous else ""))
     else:
-        print("sensei status line installed%s: restart Claude Code to see it" % (", after yours" if previous else ""))
+        if task_list_on:
+            with open(env_mark, "w", encoding="utf-8") as f:
+                json.dump({"added": [TASK_ENV]}, f)
+        print("sensei status line installed%s%s: restart Claude Code to see it"
+              % (", after yours" if previous else "",
+                 "; Claude Code's task list turned on (env %s=1), the plan bar needs it" % TASK_ENV
+                 if task_list_on else ""))
     return 0
 
 

@@ -452,6 +452,34 @@ class StatusLine(unittest.TestCase):
         gate.save_state(r.root, {"running": {str(os.getpid()): {"what": "test_fast", "since": 0}}})
         self.assertIn("⏳ tests running", self.line(r, A))
 
+    def test_install_turns_on_the_task_list_and_remove_takes_back_only_that(self):
+        r = two_sessions()
+        home = os.path.join(r.root, ".home", "user")
+        settings = os.path.join(home, ".claude", "settings.json")
+        env = {"HOME": home, "USERPROFILE": home}
+        os.makedirs(os.path.dirname(settings))
+
+        def write(obj):
+            with open(settings, "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+
+        def read():
+            with open(settings, encoding="utf-8") as f:
+                return json.load(f)
+
+        write({"env": {"OTHER": "x"}})
+        code, out, _ = r.tool("statusline", "--install", **env)
+        self.assertEqual(code, 0)
+        self.assertIn("task list turned on", out)
+        self.assertEqual(read()["env"], {"OTHER": "x", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"})
+        r.tool("statusline", "--remove", **env)
+        self.assertEqual(read(), {"env": {"OTHER": "x"}})
+        write({"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "0"}})  # the user's own choice stays
+        r.tool("statusline", "--install", **env)
+        self.assertEqual(read()["env"], {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "0"})
+        r.tool("statusline", "--remove", **env)
+        self.assertEqual(read(), {"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "0"}})
+
     def test_install_keeps_a_status_line_the_user_has(self):
         r = two_sessions()
         home = os.path.join(r.root, ".home", "user")
@@ -471,10 +499,12 @@ class StatusLine(unittest.TestCase):
 
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)
         self.assertIn("statusline.py", read()["statusLine"]["command"])
+        self.assertEqual(read()["env"], {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"})  # the plan bar needs it
         self.assertTrue(show(r.root).startswith("🥋 sensei"))
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)  # again: same line, no harm
         self.assertEqual(r.tool("statusline", "--remove", **env)[0], 0)
         self.assertNotIn("statusLine", read())
+        self.assertNotIn("env", read())
 
         mine = {"type": "command", "command": "printf mine", "padding": 1}
         with open(settings, "w", encoding="utf-8") as f:

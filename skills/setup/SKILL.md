@@ -67,7 +67,7 @@ Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one 
 
 ## 5d. Status line
 
-Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (plan progress as a percent bar, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json` and never replaces one you have." On yes: `GATE statusline --install`. Exit 3 means the user has a status line of their own: ask once whether sensei's part should show after it. On yes: `GATE statusline --install --combine`; `GATE statusline --remove` later puts theirs back as it was.
+Skip if `~/.claude/settings.json` already runs sensei's status line. Otherwise ask once: "Show sensei in Claude Code's status line (plan progress as a percent bar, tests running or green, other sessions here)? It adds `statusLine` to `~/.claude/settings.json`, turns on Claude Code's task list there (`env.CLAUDE_CODE_ENABLE_TODO_TOOLS`, off by default in the terminal; the plan bar needs it), and never replaces a status line you have." On yes: `GATE statusline --install`. Exit 3 means the user has a status line of their own: ask once whether sensei's part should show after it. On yes: `GATE statusline --install --combine`; `GATE statusline --remove` later puts theirs back as it was.
 
 ## 6. Audit
 
