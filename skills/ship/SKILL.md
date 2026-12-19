@@ -28,6 +28,7 @@ One look, not a re-review. Skip it for a small diff (one file, up to ~30 lines),
 
 - Screen work: the changed screen as the user meets it, from a render the work already ran, a browser tool, or one throwaway render (delete it after). If the work already said "screen not seen", do not render again: say so in the close. Is each thing the user asked for there, and is anything broken: a missing state, cut or untranslated text, an action a read-only user can no longer reach?
 - Logic, API or data work: read the changed paths once for empty, null and error cases.
+- If `.sensei/review.md` exists (items added after escaped bugs), check the diff against each item, even when the look itself is skipped.
 
 A clear defect: fix it. Everything else: up to three one-line suggestions in the close, with where and why. Do not build them.
 

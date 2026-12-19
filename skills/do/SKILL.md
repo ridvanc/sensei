@@ -101,4 +101,4 @@ Do not start another flow unasked. At most eight lines in all; assumptions only 
 
 - what changed and how it was verified, in one or two lines;
 - at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);
-- the next step, usually: "`/sensei:ship` when you are ready to commit." If `setup` was false in a git repo, the next step is instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." If `setup` is true but `project_map` is `missing`, add once: "`/sensei:setup map` writes the project map (~1 min)."
+- the next step, usually: "`/sensei:ship` when you are ready to commit." If the repo has no `.sensei/config.json`, the next step is instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." If it has a config but no `.sensei/project.md`, add once: "`/sensei:setup map` writes the project map (~1 min)."
