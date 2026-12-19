@@ -20,6 +20,9 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 
 ## What's new
 
+**0.12.2**: the status line on Windows.
+- Claude Code runs a status line command in Git Bash on Windows, which drops backslashes: `statusline --install` now writes its paths with forward slashes, and a status line you had before sensei's runs in Git Bash too. Run `statusline --install` once more if you set it up on Windows before.
+
 **0.12.1**: the status bar in every Claude Code app, and no code in the transcript.
 - The status bar in the desktop app and VS Code: Claude Code draws its status line only in the terminal, so sensei pins the same line under the prompt there, kept current while Claude works, a long `/sensei:ship` included. In the desktop app the percent bar follows the app's own plan list. Nothing to set up: it comes with the plugin (a hooks module, `hooks/bar.ts`), and the terminal keeps its own status line.
 - The terminal status line stays current between messages too: Claude Code reruns it only after a new message, so during a long test run or a quiet session it froze. `statusline --install` now asks Claude Code to rerun it every 5 seconds (`refreshInterval`; a run takes about 0.1 s), or as often as your own line asked. Run `statusline --install` once more to get it.

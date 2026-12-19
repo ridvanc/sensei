@@ -22,6 +22,9 @@ sensei'yi bir kez kurarsın, her işte kullanırsın. Üç komut var; komutları
 
 ## Yenilikler
 
+**0.12.2**: Windows'ta durum satırı.
+- Claude Code Windows'ta durum satırı komutunu Git Bash'te çalıştırır, Git Bash de ters eğik çizgileri yutar: `statusline --install` artık yolları ileri eğik çizgiyle yazar; sensei'den önceki durum satırın da Git Bash'te çalışır. Windows'ta daha önce kurduysan `statusline --install`'ı bir kez daha koş.
+
 **0.12.1**: her Claude Code uygulamasında durum çubuğu, akışta kod yok.
 - Masaüstü uygulamasında ve VS Code'da durum çubuğu: Claude Code durum satırını yalnızca terminalde çizer; sensei aynı satırı orada istem kutusunun altına sabitler ve Claude çalışırken, uzun bir `/sensei:ship` dahil, güncel tutar. Masaüstünde yüzde çubuğu uygulamanın kendi plan listesini izler. Kurulacak bir şey yok: eklentiyle gelir (bir hooks modülü, `hooks/bar.ts`); terminal kendi durum satırını korur.
 - Terminal durum satırı mesajlar arasında da güncel kalır: Claude Code onu yalnızca yeni bir mesajdan sonra yeniden çalıştırır, bu yüzden uzun bir test koşusunda ya da sessiz bir oturumda donuyordu. `statusline --install` artık Claude Code'dan onu 5 saniyede bir yeniden çalıştırmasını ister (`refreshInterval`; bir çalışma yaklaşık 0,1 sn), ya da senin satırın daha sık istediyse o kadar. Almak için `statusline --install`'ı bir kez daha koş.

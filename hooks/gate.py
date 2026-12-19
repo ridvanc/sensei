@@ -53,6 +53,7 @@ import datetime
 import difflib
 import fnmatch
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -2919,10 +2920,13 @@ def status_line(inp, quiet_off=False):
 LAUNCHER = '''#!/usr/bin/env python3
 """sensei status line: runs the newest installed sensei's `gate.py statusline`, after the
 status line that was there before sensei's, if any."""
-import glob, json, os, subprocess, sys
+import glob, json, os, shutil, subprocess, sys
 
 HINT = %r
 PREVIOUS = %r
+
+
+%s
 
 
 def version(gate):
@@ -2937,8 +2941,10 @@ data = sys.stdin.buffer.read()
 out = []
 if PREVIOUS:
     try:
-        p = subprocess.run(PREVIOUS, shell=True, input=data, stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, timeout=3)
+        # Claude Code runs a status line command in Git Bash on Windows: the previous one was written for it.
+        bash = git_bash() if os.name == "nt" else None
+        p = subprocess.run([bash, "-c", PREVIOUS] if bash else PREVIOUS, shell=not bash, input=data,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3)
         prev = p.stdout.decode("utf-8", "replace").rstrip("\\n")
         if prev.strip():
             out.append(prev)
@@ -2963,6 +2969,30 @@ if line:
 sep = "\\n" if out and "\\n" in out[0] else " \\u2502 "
 sys.stdout.write(sep.join(out) + "\\n")
 '''
+
+
+def git_bash(environ=os.environ, which=shutil.which, isfile=os.path.isfile):
+    """Windows: the Git Bash Claude Code runs status line commands in, or None."""
+    given = environ.get("CLAUDE_CODE_GIT_BASH_PATH")
+    if given and isfile(given):
+        return given
+    git = which("git")
+    folder = os.path.dirname(git) if git else ""
+    for _ in range(3):  # git.exe sits in <Git>/cmd, <Git>/bin or <Git>/mingw64/bin
+        folder = os.path.dirname(folder)
+        bash = os.path.join(folder, "bin", "bash.exe")
+        if folder and isfile(bash):
+            return bash
+    return None
+
+
+def status_path(path):
+    """A path in the status line command. On Windows Claude Code runs that command in Git Bash,
+    which eats backslashes: forward slashes there, quoted only when the path needs it."""
+    if os.name == "nt":
+        path = path.replace("\\", "/")
+        return '"%s"' % path if re.search(r"[\s()&;|<>^'\"$`!%]", path) else path
+    return shlex.quote(path)
 
 
 TASK_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"  # without it the terminal CLI has no task list to show
@@ -2998,7 +3028,8 @@ def install_statusline(remove=False, combine=False):
         print("%s is not a JSON object: not changed" % path, file=sys.stderr)
         return 1
     current = settings.get("statusLine")
-    ours = isinstance(current, dict) and launcher in str(current.get("command", ""))
+    ours = isinstance(current, dict) and \
+        launcher.replace("\\", "/") in str(current.get("command", "")).replace("\\", "/")
     try:
         with open(saved, encoding="utf-8") as f:
             previous = json.load(f).get("previous")
@@ -3006,7 +3037,7 @@ def install_statusline(remove=False, combine=False):
         previous = None
     if not isinstance(previous, dict) or not ours:
         previous = None  # a saved line counts only while sensei's launcher is the one in use
-    command = "%s %s" % (quote_arg(sys.executable), quote_arg(launcher))
+    command = "%s %s" % (status_path(sys.executable), status_path(launcher))
     env = settings.get("env")
     task_list_on = False
     if remove:
@@ -3036,7 +3067,8 @@ def install_statusline(remove=False, combine=False):
     if not remove:
         os.makedirs(home, exist_ok=True)
         with open(launcher, "w", encoding="utf-8") as f:
-            f.write(LAUNCHER % (os.path.abspath(__file__), (previous or {}).get("command") or ""))
+            f.write(LAUNCHER % (os.path.abspath(__file__), (previous or {}).get("command") or "",
+                                inspect.getsource(git_bash)))
         if previous:
             with open(saved, "w", encoding="utf-8") as f:
                 json.dump({"previous": previous}, f, indent=1)

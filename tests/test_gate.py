@@ -485,3 +485,23 @@ class Metrics(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowsStatusLine(unittest.TestCase):
+    """Claude Code runs a status line command in Git Bash on Windows, which eats backslashes."""
+
+    def test_status_line_paths_suit_git_bash(self):
+        from unittest import mock
+        with mock.patch.object(gate.os, "name", "nt"):
+            plain = gate.status_path(r"C:\Users\me\AppData\Local\Programs\Python\Python311\python.exe")
+            spaced = gate.status_path(r"C:\Users\Jane Doe\.claude\sensei\statusline.py")
+        self.assertEqual(plain, "C:/Users/me/AppData/Local/Programs/Python/Python311/python.exe")
+        self.assertEqual(spaced, '"C:/Users/Jane Doe/.claude/sensei/statusline.py"')
+
+    def test_git_bash_is_found_beside_git(self):
+        isfile = {"/G/bin/bash.exe"}.__contains__
+        for git in ("/G/cmd/git.exe", "/G/bin/git.exe", "/G/mingw64/bin/git.exe"):
+            self.assertEqual(gate.git_bash({}, lambda name, g=git: g, isfile), "/G/bin/bash.exe", git)
+        given = {"CLAUDE_CODE_GIT_BASH_PATH": "/D/bash.exe"}
+        self.assertEqual(gate.git_bash(given, lambda name: None, {"/D/bash.exe"}.__contains__), "/D/bash.exe")
+        self.assertIsNone(gate.git_bash({}, lambda name: None, isfile))
