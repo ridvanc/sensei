@@ -13,6 +13,8 @@ Take the work from "done in the editor" to "committed, described and learned fro
 
 Never push, open a PR or post anything without the user's yes in this conversation.
 
+Before step 1, put ship's steps in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have): Scope and size, Review, Full check, Commit, PR description, Retro, and Verify once size says large; drop the ones size or the config rules out. Mark each in progress as you start it and done as soon as it is: the user follows ship in the status bar.
+
 ## 1. Scope
 
 - Base: `$ARGUMENTS` if given, otherwise the merge-base with the default branch.

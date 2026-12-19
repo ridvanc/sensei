@@ -29,6 +29,7 @@ One script, many entry points:
     report [--days N]   dogfood report: commits by trailer, blocks, skips, false positives
     status              gate state and 30-day trailer counts
     dashboard           status, report and metrics with coach mode, journal and git status, in one call
+    focus               Claude Code's focus view, no code in the transcript (--install / --remove)
     retro               facts for the retro at the end of /sensei:ship (--ref <commit>); --log appends to the journal once
     map                 draft project map (--write: .sensei/project.md if missing; --check: stale?)
     context "<task>"    which files to read for a task: matches, direct deps, tests, pattern refs
@@ -2866,6 +2867,20 @@ def plan_progress(sid):
     return progress_bar(done, len(items)) + (" " + short(text, 30) if text else "")
 
 
+def given_plan(inp):
+    """The plan a host passes in: the desktop app keeps its plan list off disk, so sensei's bar
+    there follows it call by call and hands it over as {"done", "total", "step"}."""
+    p = inp.get("plan") if isinstance(inp, dict) else None
+    try:
+        done, total = int(p["done"]), int(p["total"])
+    except (TypeError, KeyError, ValueError):
+        return ""
+    if total <= 0 or not 0 <= done <= total:
+        return ""
+    step = str(p.get("step") or "")
+    return progress_bar(done, total) + (" " + short(step, 30) if step else "")
+
+
 def status_line(inp, quiet_off=False):
     cwd = (inp.get("workspace") or {}).get("current_dir") or inp.get("cwd") or os.getcwd()
     root = repo_root(cwd)
@@ -2878,7 +2893,7 @@ def status_line(inp, quiet_off=False):
     sid = current_session(inp)
     # Kept short on purpose: progress first, one word on the tests, nothing about single files.
     parts = [paint("🥋 sensei", "1;36")]
-    plan = plan_progress(sid)
+    plan = plan_progress(sid) or given_plan(inp)
     if plan:
         parts.append(plan)
     else:
@@ -2953,13 +2968,19 @@ sys.stdout.write(sep.join(out) + "\\n")
 TASK_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"  # without it the terminal CLI has no task list to show
 
 
+# Claude Code reruns the status line after each new message; between them, a long test run or a quiet
+# session, it waits. This many seconds keeps the line current then too (a run costs about 0.1 s).
+STATUS_REFRESH = 5
+
+
 def install_statusline(remove=False, combine=False):
     """Claude Code's status line (terminal): sensei's line, through a launcher in ~/.claude/sensei
     that finds the newest installed sensei, so plugin updates do not break it. A status line the
     user already has is never replaced: `combine` shows sensei's line after it, and remove puts
     it back as it was. The plan bar needs Claude Code's task list, off by default in the terminal:
     install turns it on (env CLAUDE_CODE_ENABLE_TODO_TOOLS) unless the user set it, and remove
-    takes back only what install added."""
+    takes back only what install added. The line is rerun every STATUS_REFRESH seconds, or as
+    often as the user's own line asked."""
     home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
     launcher = os.path.join(home, "statusline.py")
     saved = os.path.join(home, "statusline-previous.json")
@@ -3021,8 +3042,12 @@ def install_statusline(remove=False, combine=False):
                 json.dump({"previous": previous}, f, indent=1)
         elif os.path.exists(saved):
             os.remove(saved)
+        theirs = (previous or {}).get("refreshInterval")
+        if not (isinstance(theirs, int) and not isinstance(theirs, bool) and theirs >= 1):
+            theirs = STATUS_REFRESH
         settings["statusLine"] = {"type": "command", "command": command,
-                                  "padding": (previous or {}).get("padding", 0)}
+                                  "padding": (previous or {}).get("padding", 0),
+                                  "refreshInterval": min(theirs, STATUS_REFRESH)}
         if env is None:
             env = settings["env"] = {}
         if isinstance(env, dict) and TASK_ENV not in env:
@@ -3052,15 +3077,196 @@ def install_statusline(remove=False, combine=False):
 
 def cmd_statusline(args):
     """Claude Code statusLine command: one line for the person. Runs often, so it reads state
-    only: no tests, no fingerprint. --install / --remove change ~/.claude/settings.json."""
+    only: no tests, no fingerprint. --install / --remove change ~/.claude/settings.json;
+    with --focus they turn focus view on or off as well."""
     if "--install" in args or "--remove" in args:
-        return install_statusline(remove="--remove" in args, combine="--combine" in args)
+        code = install_statusline(remove="--remove" in args, combine="--combine" in args)
+        if "--focus" in args:
+            code = install_focus(remove="--remove" in args) or code
+        return code
     try:
         line = status_line(read_stdin_json(), quiet_off="--quiet-off" in args)
     except Exception:
         line = "🥋 sensei"
     print(line)
     return 0
+
+
+FOCUS_SETTINGS = (("viewMode", "focus"), ("tui", "fullscreen"))  # focus view needs the fullscreen renderer
+VSCODE_FOCUS = "claudeCode.focusView"
+VSCODE_FOCUS_LINE = re.compile(r'\r?\n[ \t]*"claudeCode\.focusView"[ \t]*:[ \t]*true[ \t]*,?')
+
+
+def vscode_settings_files():
+    """VS Code's user settings.json, stable and Insiders, wherever VS Code keeps one on this
+    machine: %APPDATA% on Windows, ~/Library/Application Support on macOS, ~/.config on Linux."""
+    home = os.path.expanduser("~")
+    bases = [os.environ.get("APPDATA") or "", os.path.join(home, "Library", "Application Support"),
+             os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")]
+    found = []
+    for base in bases:
+        for app in ("Code", "Code - Insiders"):
+            d = os.path.join(base, app, "User")
+            f = os.path.join(d, "settings.json")
+            if base and os.path.isdir(d) and f not in found:
+                found.append(f)
+    return found
+
+
+def jsonc_without_comments(text):
+    """JSONC with its comments blanked, same length and line breaks, strings untouched: a key
+    or a brace found in it sits at the same place in the text."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + 1, n)
+            out.append(text[i:j])
+            i = j
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\r\n]", " ", text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def vscode_focus(path, remove=False, created=False):
+    """VS Code's Claude Code focus view in one settings.json, a JSONC file: one line added right
+    after the opening brace, so comments, layout and line endings stay as the person had them.
+    Returns "added", "created", "on" (set already), "kept" (the person turned it off),
+    "removed" or ""."""
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except FileNotFoundError:
+        if remove:
+            return ""
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{\n    "%s": true\n}\n' % VSCODE_FOCUS)
+        return "created"
+    except (OSError, UnicodeDecodeError):
+        return ""
+    code = jsonc_without_comments(text)
+    if remove:
+        m = VSCODE_FOCUS_LINE.search(code)
+        if not m:
+            return ""
+        text = text[:m.start()] + text[m.end():]
+        if created and re.fullmatch(r"\ufeff?\s*\{\s*\}\s*", jsonc_without_comments(text)):
+            os.remove(path)
+            return "removed"
+    else:
+        m = re.search(r'"%s"\s*:\s*(\w+)' % re.escape(VSCODE_FOCUS), code)
+        if m:
+            return "on" if m.group(1) == "true" else "kept"
+        at = code.find("{")
+        if at < 0:
+            return ""
+        rest = text[at + 1:]
+        members = not code[at + 1:].lstrip().startswith("}")
+        nl = "\r\n" if "\r\n" in text else "\n"
+        m = re.search(r"\n([ \t]+)\S", text[at:])
+        line = '%s%s"%s": true%s' % (nl, m.group(1) if m else "    ", VSCODE_FOCUS, "," if members else "")
+        text = text[:at + 1] + line + (rest if members else nl + rest.lstrip(" \t\r\n"))
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    return "removed" if remove else "added"
+
+
+def install_focus(remove=False):
+    """Claude Code's focus view, for people who follow the work in the status line rather than
+    in code: the prompt, one line per tool call with its +/- counts, and the answer. Sets
+    `viewMode` and the fullscreen renderer focus view needs (`tui`) in ~/.claude/settings.json,
+    and `claudeCode.focusView` in VS Code's settings. A value the person set stays; remove takes
+    back only what install added."""
+    home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+    mark = os.path.join(home, "focus.json")
+    path = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+    try:
+        with open(mark, encoding="utf-8") as f:
+            done = json.load(f)
+    except (OSError, ValueError):
+        done = {}
+    if not isinstance(done, dict):
+        done = {}
+    added, editors = list(done.get("settings") or []), dict(done.get("vscode") or {})
+    try:
+        with open(path, encoding="utf-8") as f:
+            settings = json.load(f)
+    except FileNotFoundError:
+        settings = {}
+    except (OSError, ValueError) as e:
+        print("%s does not parse (%s): not changed" % (path, e), file=sys.stderr)
+        return 1
+    if not isinstance(settings, dict):
+        print("%s is not a JSON object: not changed" % path, file=sys.stderr)
+        return 1
+    kept, changed = [], False
+    for key, value in FOCUS_SETTINGS:
+        if remove:
+            if key in added and settings.get(key) == value:
+                del settings[key]
+                changed = True
+        elif key not in settings:
+            settings[key] = value
+            added.append(key)
+            changed = True
+        elif settings[key] != value:
+            kept.append("%s is %s" % (key, json.dumps(settings[key], ensure_ascii=False)))
+    if changed:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(settings, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    vscode_on = reload = False
+    for f in (list(editors) if remove else vscode_settings_files()):
+        how = vscode_focus(f, remove=remove, created=editors.get(f) == "created")
+        if how in ("added", "created"):
+            editors[f] = how
+            vscode_on = reload = True
+        elif how == "on":
+            vscode_on = True
+        elif how == "kept":
+            kept.append("VS Code's %s is off" % VSCODE_FOCUS)
+    if remove:
+        if os.path.exists(mark):
+            os.remove(mark)
+        print("sensei focus view taken back%s" % ("" if added or editors else ": nothing of sensei's was set"))
+        return 0
+    if added or editors:
+        os.makedirs(home, exist_ok=True)
+        with open(mark, "w", encoding="utf-8") as f:
+            json.dump({"settings": added, "vscode": editors}, f, indent=1)
+    print("sensei focus view on: your prompt, one line per tool call with its +/- counts, and the answer, "
+          "no code%s. Restart Claude Code%s to see it; /focus shows the steps again, `%s focus --remove` "
+          "takes it back.%s"
+          % ("; in VS Code too" if vscode_on else "", " and reload VS Code" if reload else "",
+             quote_arg(os.path.abspath(__file__)),
+             (" Left as you set them: %s (focus view needs viewMode \"focus\", tui \"fullscreen\" and, in "
+              "VS Code, %s true)." % ("; ".join(kept), VSCODE_FOCUS)) if kept else ""))
+    return 0
+
+
+def cmd_focus(args):
+    """Claude Code's focus view, no code in the transcript: --install / --remove."""
+    if "--install" not in args and "--remove" not in args:
+        print("usage: gate.py focus --install | --remove", file=sys.stderr)
+        return 2
+    return install_focus(remove="--remove" in args)
 
 
 def hooks_path(root):
@@ -4305,6 +4511,7 @@ TOOLS = {
     "dashboard": cmd_dashboard,
     "mine": cmd_mine,
     "statusline": cmd_statusline,
+    "focus": cmd_focus,
     "claim": cmd_claim,
     "install-git-hooks": cmd_install_git_hooks,
     "detect": cmd_detect,

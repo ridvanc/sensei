@@ -499,6 +499,7 @@ class StatusLine(unittest.TestCase):
 
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)
         self.assertIn("statusline.py", read()["statusLine"]["command"])
+        self.assertEqual(read()["statusLine"]["refreshInterval"], 5)  # current during a long run too
         self.assertEqual(read()["env"], {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"})  # the plan bar needs it
         self.assertTrue(show(r.root).startswith("🥋 sensei"))
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)  # again: same line, no harm
@@ -506,7 +507,7 @@ class StatusLine(unittest.TestCase):
         self.assertNotIn("statusLine", read())
         self.assertNotIn("env", read())
 
-        mine = {"type": "command", "command": "printf mine", "padding": 1}
+        mine = {"type": "command", "command": "printf mine", "padding": 1, "refreshInterval": 2}
         with open(settings, "w", encoding="utf-8") as f:
             json.dump({"statusLine": mine, "theme": "dark"}, f)
         code, out, _ = r.tool("statusline", "--install", **env)
@@ -516,6 +517,7 @@ class StatusLine(unittest.TestCase):
 
         self.assertEqual(r.tool("statusline", "--install", "--combine", **env)[0], 0)
         self.assertTrue(show(r.root).startswith("mine │ 🥋 sensei"), show(r.root))
+        self.assertEqual(read()["statusLine"]["refreshInterval"], 2)  # theirs asked for more often
         plain = Repo()  # no sensei in this repo: their line alone
         self.assertEqual(show(plain.root), "mine")
         self.assertEqual(r.tool("statusline", "--install", **env)[0], 0)  # reinstall keeps theirs
@@ -556,6 +558,86 @@ class PlanProgress(unittest.TestCase):
         self.assertIn("████░░░░ 50% Write tests", line)
         line = r.hook("statusline", {"session_id": B, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
         self.assertNotIn("%", line)  # another session's list is not this one's
+
+    def test_a_plan_the_host_passes_in_shows_when_none_is_on_disk(self):
+        r = two_sessions()
+        home = os.path.join(r.root, ".home", "user")
+        os.makedirs(home)
+        plan = {"done": 2, "total": 5, "step": "Wire the panel"}  # the desktop app's plan list, followed by the bar
+        line = r.hook("statusline", {"session_id": B, "cwd": r.root, "plan": plan}, HOME=home, NO_COLOR="1")[1]
+        self.assertIn("███░░░░░ 40% Wire the panel", line)
+        for bad in ({"done": 6, "total": 5}, {"done": 1, "total": 0}, {"done": "x", "total": 2}, "plan"):
+            line = r.hook("statusline", {"session_id": B, "cwd": r.root, "plan": bad}, HOME=home, NO_COLOR="1")[1]
+            self.assertNotIn("%", line)
+
+
+class Focus(unittest.TestCase):
+    """Focus view: no code in the transcript, in Claude Code and VS Code, and only sensei's part taken back."""
+
+    def setUp(self):
+        r = self.r = two_sessions()
+        self.home = os.path.join(r.root, ".home", "user")
+        self.settings = os.path.join(self.home, ".claude", "settings.json")
+        appdata = os.path.join(self.home, "AppData", "Roaming")  # Windows
+        self.win = os.path.join(appdata, "Code", "User", "settings.json")
+        self.mac = os.path.join(self.home, "Library", "Application Support", "Code", "User", "settings.json")
+        os.makedirs(os.path.dirname(self.settings))
+        os.makedirs(os.path.dirname(self.win))
+        os.makedirs(os.path.dirname(self.mac))  # VS Code is there but has no settings.json yet
+        self.env = {"HOME": self.home, "USERPROFILE": self.home, "APPDATA": appdata,
+                    "XDG_CONFIG_HOME": os.path.join(self.home, "nowhere")}
+
+    def read(self, path):
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
+
+    def write(self, path, text):
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+
+    def test_install_turns_focus_view_on_everywhere_and_remove_takes_back_only_that(self):
+        self.write(self.settings, json.dumps({"model": "opus", "tui": "default"}))
+        vscode = ('{\r\n    // my editor\r\n    "editor.fontSize": 14, // "claudeCode.focusView": false\r\n'
+                  '    "url": "https://x.test//y"\r\n}\r\n')
+        self.write(self.win, vscode)
+        code, out, err = self.r.tool("focus", "--install", **self.env)
+        self.assertEqual(code, 0, err)
+        self.assertIn("focus view on", out)
+        self.assertIn('tui is "default"', out)  # the person's renderer stays, and they are told why it matters
+        claude = json.loads(self.read(self.settings))
+        self.assertEqual(claude, {"model": "opus", "tui": "default", "viewMode": "focus"})
+        win = self.read(self.win)
+        self.assertTrue(win.startswith('{\r\n    "claudeCode.focusView": true,\r\n    // my editor\r\n'), win)
+        self.assertIn('"url": "https://x.test//y"', win)  # a // inside a string is no comment
+        self.assertEqual(json.loads(self.read(self.mac)), {"claudeCode.focusView": True})
+        code, out, _ = self.r.tool("focus", "--install", **self.env)  # twice: nothing doubles
+        self.assertEqual(self.read(self.win), win)
+        self.assertNotIn("is off", out)
+        self.r.tool("focus", "--remove", **self.env)
+        self.assertEqual(json.loads(self.read(self.settings)), {"model": "opus", "tui": "default"})
+        self.assertEqual(self.read(self.win), vscode)  # back byte for byte, line endings and comments too
+        self.assertFalse(os.path.exists(self.mac))  # sensei made that file: it goes again
+
+    def test_values_the_person_set_stay(self):
+        self.write(self.settings, json.dumps({"viewMode": "verbose"}))
+        self.write(self.win, '{\n  "claudeCode.focusView": false\n}\n')
+        code, out, _ = self.r.tool("statusline", "--install", "--focus", **self.env)
+        self.assertEqual(code, 0)
+        self.assertIn("sensei status line installed", out)
+        self.assertIn("is off", out)
+        claude = json.loads(self.read(self.settings))
+        self.assertEqual((claude["viewMode"], claude["tui"]), ("verbose", "fullscreen"))
+        self.assertEqual(self.read(self.win), '{\n  "claudeCode.focusView": false\n}\n')
+        self.r.tool("statusline", "--remove", "--focus", **self.env)
+        claude = json.loads(self.read(self.settings))
+        self.assertEqual(claude, {"viewMode": "verbose"})  # status line and sensei's tui gone, theirs kept
+
+    def test_an_empty_vscode_settings_file_gets_a_valid_object(self):
+        self.write(self.win, "{}")
+        self.r.tool("focus", "--install", **self.env)
+        self.assertEqual(json.loads(self.read(self.win)), {"claudeCode.focusView": True})
+        self.r.tool("focus", "--remove", **self.env)
+        self.assertEqual(json.loads(self.read(self.win)), {})
 
 
 if __name__ == "__main__":
