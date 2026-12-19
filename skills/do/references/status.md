@@ -1,41 +1,26 @@
 # Status
 
-`/sensei:do` with no request. Show where things stand and the single best next step. Keep it under 15 lines.
+`/sensei:do` with no request. Show where things stand and the single best next step. Keep it under 12 lines. No scripts.
 
-## 1. Gather (scripts, no exploration)
+## 1. Gather
 
-One command, nothing else: `GATE dashboard`. Its JSON has:
-
-- `status`: setup, task card, unverified files, last green run, git hooks, 30-day commit counts; when there are any, `config_problems`, `git_hooks_outdated`, `fast_test_seconds`, `flaky_30d`, `test_leftovers`, `changed_during_test` and `other_sessions`.
-- `report`: the last 7 days of gate blocks, skips and false positives.
-- `metrics`: the last 30 days of work, verified rate, escaped bugs and tokens per piece of work.
-- `profile` (does `~/.claude/sensei/profile.md` exist), `coach_mode`, `journal` (its last 5 lines) and `git_status` (up to 20 lines).
+In one shell call: `git status --short`, the branch, and which of these exist: `.sensei/config.json`, `.sensei/project.md`, `.sensei/team.md`, `.sensei/taste.md`, `.sensei/audit.md`, `~/.claude/sensei/profile.md`. Also whether `$(git rev-parse --git-path hooks)/pre-commit` or `prepare-commit-msg` holds `# sensei-gate`, or `~/.claude/settings.json` holds `sensei/statusline.py`: leftovers of an older sensei. Read the first lines of `audit.md` for its date and the open priorities (`[ ]`), and the coach mode from the profile's frontmatter.
 
 ## 2. Show
 
-In a code block, so the columns line up. Icons only where shown; ✅ for good, ⚠️ for needs a look, ❌ for broken.
+In a code block, so the columns line up. ✅ for present, ⚠️ for missing.
 
 ```
 🥋 sensei · <repo> · <branch>
-🛡️ Gates     ✅ on | ❌ off (no /sensei:setup yet) | ❌ off (config.json does not parse) · git hooks ✅ ok | ⚠️ missing | ⚠️ outdated
-⚙️ Config    ⚠️ <first config problem>, only when there is one
-⏱️ Fast test ~<fast_test_seconds>s · <flaky_30d> flaky runs · leftovers <test_leftovers>, only the parts that have data
-📋 Now       <task card intent, or "no task card">
-✏️ Unverified <how many files changed since the last green run, or ✅ none>
-👥 Sessions  <other_sessions>, only when there are any
-📊 30 days   <gated> gated · <skipped> skipped · <ungated> ungated commits  <bar>
-🚧 7 days    <blocks> blocks · <skips> skips · <false positives> false positives
-📦 Work      <work> done · <verified rate> verified · ~<tokens per work>k tokens each
-🧭 Context   map ok | stale | missing · <size>: ~<ctx avg>k with routing (n) vs ~<noctx avg>k without (n), only when both have data
-🐛 Escaped   <gated> past the gates · <ungated> ungated · <guarded> got a new guard
-📝 Last work <last journal line, short>
+⚙️ Setup     ✅ config · ✅ map · ✅ team rules · ⚠️ no taste
+👤 Profile   ✅ <coach mode> | ⚠️ none
+✏️ Changes   <how many uncommitted files, or ✅ clean>
+🔍 Audit     <date> · <open priorities> open | ⚠️ none
 ```
-
-`<bar>`: ten cells, the gated share filled: `▰▰▰▰▰▰▰▰▱▱` for 80%.
 
 Then the three commands, one line each, in the user's language:
 
-- `/sensei:setup`: once per repo. Profile, commands, gates, audit.
+- `/sensei:setup`: once per repo. Profile, commands, project map, audit.
 - `/sensei:do <what you want>`: any work. Bug, feature, screen, change, refactor, question.
 - `/sensei:ship`: finish. A look, the work's tests, commit, PR description on request.
 
@@ -43,12 +28,10 @@ Then the three commands, one line each, in the user's language:
 
 Exactly one, the first that applies, with the reason in one line:
 
-1. Not set up in this repo: `/sensei:setup`.
-2. `config_problems`: fix `.sensei/config.json` first; a value that does not fit is ignored, a file that does not parse turns every gate off.
-2b. No profile: `/sensei:setup` (it starts with the profile).
-3. Unverified files or uncommitted work: `/sensei:ship`. With `other_sessions`, also suggest a worktree for the next separate task (`claude -w <name>`).
-4. Ungated or skipped commits are over a third of the last 30 days: say so; ask why skips happen.
-4b. `flaky_30d` is 2 or more: the fast test is flaky; suggest `/sensei:do fix the flaky test` before more work, since a flaky gate teaches everyone to skip it. `test_leftovers`: suggest adding them to `.gitignore`.
-5. No audit, or an audit older than 30 days: `/sensei:do audit this repo`.
-5b. `project_map` is `missing`: `/sensei:setup map` (~1 min); `stale`: fix the lines `GATE map --check` lists.
+0. Leftovers of an older sensei: `/sensei:setup cleanup` (its git hooks still add a `Sensei-Verified` trailer to every commit).
+1. No `.sensei/config.json`: `/sensei:setup`.
+2. No profile: `/sensei:setup profile`.
+3. Uncommitted work: `/sensei:ship`.
+4. No map: `/sensei:setup map` (~1 min).
+5. No audit, or one older than 30 days: `/sensei:do audit this repo`. An open priority: name the first one.
 6. Otherwise: "Describe your next task: `/sensei:do <what you want>`."
