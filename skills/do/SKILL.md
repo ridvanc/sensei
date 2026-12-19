@@ -9,7 +9,7 @@ argument-hint: "<what you want, or what's wrong>"
 
 The user describes the work; you pick the flow and run it. The gates (edit check, tests at the end of each turn, commit scan) run on their own: do not repeat their work, and never weaken a test or add a silencer to get past one.
 
-Talk to the user in their language. `GATE` means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
+Talk to the user in their language. `GATE` means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
 ## 0. No request
 

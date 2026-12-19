@@ -9,7 +9,7 @@ argument-hint: "[base branch, commit or PR number]"
 
 Take the work from "done in the editor" to "committed, described and learned from". Talk to the user in their language.
 
-`GATE` means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
+`GATE` means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
 Never push, open a PR or post anything without the user's yes in this conversation.
 

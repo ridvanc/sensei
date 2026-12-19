@@ -38,6 +38,18 @@ class Sessions(Repo):
     def as_session(self, sid, *args):
         return self.tool(*args, CLAUDE_CODE_SESSION_ID=sid)
 
+    def bash_check(self, sid, command):
+        out = self.hook("pre-bash", self.payload(sid, tool_name="Bash", tool_use_id="toolu_chk",
+                                                 tool_input={"command": command}))[1]
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out.strip() else ""
+
+    def bash_as(self, sid, tid, during=None):
+        call = self.payload(sid, tool_name="Bash", tool_use_id=tid, tool_input={"command": "python3 gen.py"})
+        self.hook("pre-bash", call)
+        if during:
+            during()
+        return self.hook("post-bash", call)
+
 
 def two_sessions(config=None):
     r = Sessions(GREEN if config is None else config)
@@ -117,6 +129,133 @@ class EditGuard(unittest.TestCase):
         ctx = r.hook("session-start", r.payload(B, source="startup"))[1]
         self.assertNotIn("Active task card", ctx)  # A's card is not B's task
         self.assertIn("Another Claude session is working in this checkout", ctx)
+
+
+class BashEdits(unittest.TestCase):
+    def test_what_a_command_changes_is_the_sessions_edit(self):
+        r = two_sessions({"commands": {"test_fast": "touch RAN"}, "ignore": ["RAN"]})
+        r.bash_as(A, "toolu_1", lambda: r.write("src/gen.py", "y = 1\n"))
+        rec = r.state()["sessions"][A]
+        self.assertIn("src/gen.py", rec["files"])
+        self.assertEqual(rec["touched"], ["src/gen.py"])
+        self.assertIn("this session (1): src/gen.py", r.as_session(A, "mine")[1])
+        self.assertIn("another Claude session", r.try_edit(B, "src/gen.py"))
+        r.hook("stop", r.payload(A))  # the end of the turn verifies it, as for Edit
+        self.assertTrue(os.path.exists(os.path.join(r.root, "RAN")))
+
+    def test_files_changed_before_the_command_are_not_taken(self):
+        r = two_sessions()
+        path = r.write("src/old.py", "z = 1\n")
+        then = os.path.getmtime(path) - 100
+        os.utime(path, (then, then))
+        r.bash_as(A, "toolu_2")
+        self.assertNotIn("src/old.py", r.state().get("sessions", {}).get(A, {}).get("files", {}))
+        self.assertIn("not from any session's edits (1): src/old.py", r.as_session(A, "mine")[1])
+
+    def test_another_sessions_edit_while_it_ran_stays_theirs(self):
+        r = two_sessions()
+        r.bash_as(A, "toolu_3", lambda: r.edit_as(B, "src/login.py", "y = 2\n"))
+        self.assertNotIn("src/login.py", r.state().get("sessions", {}).get(A, {}).get("files", {}))
+        self.assertIn("fix the login redirect", r.try_edit(A, "src/login.py"))
+
+    def test_a_command_that_never_finished_leaves_no_mark_behind(self):
+        r = two_sessions()
+        stale = os.path.join(r.root, ".sensei", "state", "bash", "toolu_old")
+        os.makedirs(os.path.dirname(stale), exist_ok=True)
+        open(stale, "w").write("1")
+        os.utime(stale, (1, 1))
+        r.hook("pre-bash", r.payload(A, tool_name="Bash", tool_use_id="toolu_new", tool_input={"command": "ls"}))
+        self.assertFalse(os.path.exists(stale))
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(stale), "toolu_new")))
+
+    def test_no_sensei_no_marks(self):
+        r = Sessions()
+        r.hook("pre-bash", {"session_id": A, "tool_use_id": "toolu_x", "tool_input": {"command": "ls"}})
+        self.assertFalse(os.path.exists(os.path.join(r.root, ".sensei")))
+
+
+class BashGuard(unittest.TestCase):
+    def setUp(self):
+        self.r = r = two_sessions()
+        r.edit_as(A, "src/invoice.py", "x = 1\n")  # A holds it
+        r.edit_as(B, "src/login.py", "y = 1\n")    # B holds this one
+
+    def test_writes_to_another_sessions_file_are_refused(self):
+        r = self.r
+        for cmd in ["sed -i 's/1/2/' src/invoice.py",
+                    "echo 'x = 3' > src/invoice.py",
+                    "printf x >> ./src/invoice.py",
+                    "cat new.py | tee src/invoice.py",
+                    "cp /tmp/new.py src/invoice.py",
+                    "rm -f src/invoice.py",
+                    "git checkout -- src/invoice.py",
+                    "cd src && perl -pi -e 's/1/2/' invoice.py" if False else "perl -pi -e 's/1/2/' src/invoice.py",
+                    "python3 - <<'EOF'\np = 'src/invoice.py'\nopen(p, 'w').write('x = 9')\nEOF",
+                    "python3 -c \"open('%s/src/invoice.py', 'a').write('#')\"" % r.root]:
+            self.assertIn("another Claude session", r.bash_check(B, cmd), cmd)
+        self.assertIn("'/sensei:do add the invoice export'", r.bash_check(B, "rm src/invoice.py"))
+
+    def test_reading_or_own_files_pass(self):
+        r = self.r
+        for cmd in ["cat src/invoice.py", "grep -n x src/invoice.py > /tmp/out.txt", "git diff src/invoice.py",
+                    "cp src/invoice.py /tmp/copy.py", "python3 -m unittest", "sed -i 's/1/2/' src/login.py",
+                    "python3 - <<'EOF'\nprint(open('src/invoice.py').read())\nEOF", "git add src/login.py",
+                    "git restore --staged src/invoice.py"]:
+            self.assertEqual(r.bash_check(B, cmd), "", cmd)
+        self.assertEqual(r.bash_check(A, "sed -i 's/1/2/' src/invoice.py"), "")  # A's own
+        self.assertEqual(r.bash_check("", "rm src/invoice.py"), "")  # a person at a terminal
+
+    def test_git_that_takes_everyones_work_is_refused(self):
+        r = self.r
+        sh(r.root, "git", "branch", "feature")
+        for cmd in ["git stash", "git stash -u", "git stash push -m wip", "git stash save wip", "git reset --hard",
+                    "git reset --hard HEAD~1", "git checkout -- .", "git checkout .", "git restore .",
+                    "git restore src", "git clean -fd", "git switch -c other", "git checkout -b other",
+                    "git checkout feature", "cd src && git stash", "git -C %s stash" % r.root]:
+            self.assertIn("another Claude session's uncommitted work", r.bash_check(B, cmd), cmd)
+        for cmd in ["git stash push -- src/login.py", "git stash list", "git restore src/login.py",
+                    "git reset", "git reset src/login.py", "git clean -n", "git status", "git log --oneline",
+                    "git checkout -- src/login.py"]:
+            self.assertEqual(r.bash_check(B, cmd), "", cmd)
+
+    def test_nobody_else_no_guard(self):
+        r = two_sessions()
+        r.edit_as(B, "src/login.py", "y = 1\n")
+        self.assertEqual(r.bash_check(B, "git stash"), "")
+        self.assertEqual(r.bash_check(B, "git reset --hard"), "")
+
+    def test_a_command_that_got_through_is_named_and_the_file_stays_theirs(self):
+        r = self.r
+        path = os.path.join(r.root, "src", "invoice.py")
+        then = os.path.getmtime(path) - 30
+        os.utime(path, (then, then))
+        with open(os.path.join(r.root, ".sensei", "state", "gate.json"), encoding="utf-8") as f:
+            st = json.load(f)
+        st["sessions"][A]["files"]["src/invoice.py"] = int(then)  # A wrote it before B's command
+        with open(os.path.join(r.root, ".sensei", "state", "gate.json"), "w", encoding="utf-8") as f:
+            json.dump(st, f)
+        out = r.bash_as(B, "toolu_9", lambda: r.write("src/invoice.py", "x = 1\nhack = 1\n"))[1]
+        msg = json.loads(out)
+        self.assertEqual(msg["decision"], "block")
+        self.assertIn("src/invoice.py", msg["reason"])
+        self.assertIn("Do not undo that with git checkout", msg["reason"])
+        self.assertIn("⚠️", msg["systemMessage"])
+        self.assertIn("'/sensei:do add the invoice export'", r.try_edit(B, "src/invoice.py"))  # still A's
+
+
+class PlanNudge(unittest.TestCase):
+    def nudge(self, r, prompt):
+        out = r.hook("prompt", {"session_id": A, "prompt": prompt})[1]
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out.strip() else ""
+
+    def test_each_request_gets_the_plan_note(self):
+        r = two_sessions()
+        self.assertIn("task list", self.nudge(r, "add a CSV export with a test and a permission check"))
+        self.assertEqual(self.nudge(r, "yes, go on"), "")       # short: an answer, not a request
+        self.assertEqual(self.nudge(r, "/sensei:do add the export"), "")  # the skill has its own plan step
+        self.assertEqual(self.nudge(Sessions(), "add a CSV export with a test"), "")  # no sensei here
+        off = two_sessions({**GREEN, "gates": {"plan": False}})
+        self.assertEqual(self.nudge(off, "add a CSV export with a test"), "")
 
 
 class StopPerSession(unittest.TestCase):
@@ -215,7 +354,7 @@ class StatusLine(unittest.TestCase):
         line = self.line(r, A, model={"display_name": "Opus"})
         self.assertIn("✅ verified just now", line)
         self.assertTrue(line.startswith("🥋 sensei │"), line)
-        self.assertTrue(line.endswith("│ Opus"), line)
+        self.assertNotIn("Opus", line)  # sensei's part only: short enough next to the user's own line
         r.edit_as(B, "src/login.py", "y = 1\n")
         self.assertIn("👥 1 more session here", self.line(r, A))
         r.edit_as(A, ".sensei/now/main.md", "# Task\nIntent: invoice export for accountants\n")
@@ -285,7 +424,7 @@ class Banner(unittest.TestCase):
         out = r.hook("session-start", r.payload(A, source="startup"))[1]
         banner = out.splitlines()[-1]
         self.assertTrue(banner.startswith("🥋 sensei · 🛡️ gates on"), banner)
-        self.assertIn("put the plan in your task list first", out)
+        self.assertNotIn("task list", out)  # with gates on, each request gets the plan note instead
 
     def test_no_profile_no_gates_says_nothing(self):
         r = Repo()
@@ -303,9 +442,9 @@ class PlanProgress(unittest.TestCase):
                        {"content": "Write tests", "status": "in_progress", "activeForm": "Writing tests"},
                        {"content": "Ship", "status": "pending", "activeForm": "Shipping"}], f)
         line = r.hook("statusline", {"session_id": A, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
-        self.assertIn("▶ 2/3 Writing tests", line)  # the step it is on, not the steps done
+        self.assertIn("▰▰▰▱▱▱▱▱ 33% Writing tests", line)  # steps finished, then the one it is on
         line = r.hook("statusline", {"session_id": B, "cwd": r.root}, HOME=home, NO_COLOR="1")[1]
-        self.assertNotIn("▶", line)  # another session's list is not this one's
+        self.assertNotIn("%", line)  # another session's list is not this one's
 
 
 if __name__ == "__main__":

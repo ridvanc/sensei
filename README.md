@@ -21,9 +21,9 @@ Install sensei once and use it for every task. Three commands, and hooks that ch
 ## What's new
 
 **0.12.0**: several Claude sessions in one checkout, and a view of the work while it runs.
-- Parallel sessions: sensei knows which session edited which file. A session can't edit another session's uncommitted file: the edit is refused with who holds it and since when, and `gate.py claim <file>` hands it over on your word. The end-of-turn tests run only for a session that changed something, and a red caused by another session's files is named, not "fixed". The commit gate refuses another session's staged files; a session commits its own verified files even while another session's work is red (`Sensei-Verified: build,test,carried`). `gate.py mine` tells `ship` what to stage. Task cards are per session on a shared branch. At session start Claude hears what the other session works on and suggests a worktree for separate work. A session that ends frees its files. `"gates": {"sessions": false}` turns it off.
-- Plan first: work with more than one step starts with a plan in Claude's task list and goes straight on; the list stays current.
-- Status line: `gate.py statusline --install` (setup offers it) shows the task, the plan step, tests running or green, files still to verify and other sessions. It never replaces a status line you have: `--install --combine` shows sensei's part after yours, and `--remove` puts yours back.
+- Parallel sessions: sensei knows which session edited which file. A session can't edit another session's uncommitted file: the edit is refused with who holds it and since when, and `gate.py claim <file>` hands it over on your word. The end-of-turn tests run only for a session that changed something, and a red caused by another session's files is named, not "fixed". The commit gate refuses another session's staged files; a session commits its own verified files even while another session's work is red (`Sensei-Verified: build,test,carried`). `gate.py mine` tells `ship` what to stage. Shell commands count too: what a command changes is that session's edit, a command that writes another session's file (`sed -i`, a redirect, an inline script) or would throw away everyone's uncommitted work (`git stash`, `reset --hard`, `checkout .`, a branch switch) is refused, and a change one makes anyway is named. Task cards are per session on a shared branch. At session start Claude hears what the other session works on and suggests a worktree for separate work. A session that ends frees its files. `"gates": {"sessions": false}` turns it off.
+- Plan first: with each request Claude is reminded to put work with more than one step in its task list before the first change, then go straight on (about 45 tokens a request; `"gates": {"plan": false}` turns it off). A note given once at session start was not enough in live runs.
+- Status line: `gate.py statusline --install` (setup offers it) shows the task, the plan as a percent bar with the current step, tests running or green, files still to verify and other sessions. It never replaces a status line you have: `--install --combine` shows sensei's part after yours, and `--remove` puts yours back.
 - Visible gates: a session banner, a ✅ line when a turn's tests pass, ❌ when they send work back, and an icon dashboard for `/sensei:do`. All of it is for you and costs no model tokens.
 - Fix: `"gates": {"edit": false}` no longer turns off the end-of-turn tests too.
 
@@ -214,23 +214,24 @@ Two Claude sessions in one folder used to mix their work: one session's tests fa
 | | What happens |
 |---|---|
 | Edit | Each edit is recorded for its session. Another session's uncommitted file is refused, with who holds it and since when. `gate.py claim <file>` hands it over, on your word. |
+| Shell command | What a command changes counts as that session's edit. A command that writes another session's file (`sed -i`, `>`, `tee`, `cp`, `rm`, an inline script) is refused, and so is one that would throw away or move everyone's uncommitted work: `git stash`, `reset --hard`, `checkout .`, `restore .`, `clean -f`, a branch switch. `git stash push -- <your files>` passes. A change a command makes to another session's file anyway is named to Claude at once. |
 | End of turn | Tests run only for a session that changed something. If they fail on another session's files, Claude says so and leaves them alone. |
 | Commit | Another session's staged files are refused. Your own verified files commit even while another session's work is red: the trailer says `carried`. `ship` stages from `gate.py mine`. |
 | Task card | One per session on a shared branch (`.sensei/now/<branch>@<session>.md`). |
 | Session start | Claude hears what the other session works on and suggests a worktree (`claude -w <name>`) for separate work, with its own tests and commits. |
 | Session end | Its files are free again. A session that stops without ending frees them after 12 hours, or as soon as its process is gone. |
 
-Separate tasks still belong in separate worktrees: `claude -w <name>`, or ask Claude to work in a worktree. Changes made by shell commands, not edits, belong to no session; `mine` lists them for you to decide. `"gates": {"sessions": false}` turns this off.
+Separate tasks still belong in separate worktrees: `claude -w <name>`, or ask Claude to work in a worktree. Files changed before a session's first edit or command belong to no session; `mine` lists them for you to decide. `"gates": {"sessions": false}` turns this off.
 
 ### What you see while it works
 
 - Session start: `🥋 sensei · 🛡️ gates on · ✅ verified 3m ago · 📋 <task> · 👥 1 other session here`.
-- Plan: work with more than one step starts with a plan in Claude's task list and goes straight on.
+- Plan: work with more than one step starts with a plan in Claude's task list and goes straight on. The status line shows it as a percent bar.
 - After a turn: `🥋 sensei ✅ fast tests green in 12s · 3 files verified`, or `❌ tests red: sent back to Claude to fix (try 1 of 2)`.
 - Claude Code's status line in the terminal, from `/sensei:setup` or `gate.py statusline --install` (`--combine` when you already have one: sensei's part comes after yours):
 
 ```
-🥋 sensei │ 📋 invoice export for accountants │ ▶ 2/5 Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here │ Opus
+🥋 sensei │ 📋 invoice export for accountants │ ▰▰▰▱▱▱▱▱ 40% Writing the tests │ ⏳ test_fast 41s │ 👥 1 more session here
 ```
 
 These lines are for you; they cost no model tokens.
@@ -257,7 +258,8 @@ These lines are for you; they cost no model tokens.
 | Verify | when Claude ends a turn that changed code | Runs your fast test unless this exact tree already passed; with `test_files`, only the test files written or changed in this work. Red: Claude keeps working, at most twice per turn; then the change is marked unverified. A database or service that is down is reported as "could not verify", not as red. |
 | Commit | on `git commit`, from Claude or from your terminal | Scans the staged diff, makes sure the fast test is green for this tree, and asks for a review on large or shared changes. |
 | Trailer | on every commit with the git hooks | `Sensei-Verified: build,test,review`, or `skipped`. |
-| Sessions | before each Edit or Write, at the end of a turn, at commit | Keeps parallel Claude sessions in one checkout out of each other's uncommitted files ([details](#several-sessions-in-one-checkout)). |
+| Sessions | before each Edit, Write or shell command, at the end of a turn, at commit | Keeps parallel Claude sessions in one checkout out of each other's uncommitted files ([details](#several-sessions-in-one-checkout)). |
+| Plan | with each request | Reminds Claude to put work with more than one step in its task list first, so you and the status line see where it stands. About 45 tokens a request. |
 | Consistency | after editing a UI file | Points out raw hex colors, inline styles and arbitrary values (`w-[37px]`) outside token files. A hint by default; `"consistency": "block"` makes it a commit rule. |
 
 The commit scan blocks:

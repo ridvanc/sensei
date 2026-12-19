@@ -25,7 +25,7 @@ Talk to the user in their language. The files below are in `references/`, next t
 
 ## Build order (new and change)
 
-`LOOK` means `node <plugin root>/scripts/look.mjs`; the plugin root is two levels above this skill's directory.
+`LOOK` means `node <plugin root>/scripts/look.mjs`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
 1. **Understand**: the brief asks at most four questions in one batch, with your guesses filled in: who uses it, what question they open it with, what success looks like, constraints. Ask only what you cannot infer from the repo. Its output: the brief, an acceptance list and a state list.
 2. **Reference**: read `.sensei/ui.md` and look at the golden screen in `.sensei/ref/`. Build with those components, tokens and words; do not invent a new style. From `GATE taste`, list the patterns whose `When` fits this screen: each one becomes an item of the acceptance list, built with its `How`. Without `ui.md`, find the equivalents yourself and suggest `/sensei:setup ui` once.

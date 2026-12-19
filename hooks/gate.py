@@ -9,6 +9,8 @@ One script, many entry points:
     stop            Stop: run the fast tests if files changed since the last green run
     subagent-stop   SubagentStop: the same for a subagent, often in its own worktree
     pre-bash        PreToolUse Bash: commit gate when the command is `git commit`
+    post-bash       PostToolUse Bash: files the command changed count as this session's edits
+    prompt          UserPromptSubmit: a request with more than one step starts with a plan
     pre-edit        PreToolUse Edit|Write|MultiEdit|NotebookEdit: keep out of another session's files
     session-end     SessionEnd: the session's files are free again
 
@@ -125,7 +127,7 @@ def in_linked_worktree(root):
 
 CONFIG_KEYS = ("commands", "checks", "shared_paths", "review_threshold_lines", "ignore", "allow_debug",
                "token_paths", "timeouts", "gates", "retro", "publish", "consistency", "$schema")
-GATE_NAMES = ("edit", "stop", "agent", "commit", "sessions")
+GATE_NAMES = ("edit", "stop", "agent", "commit", "sessions", "plan")
 CHOICES = {"retro": ("on", "off"), "consistency": ("off", "warn", "block")}
 
 
@@ -1241,9 +1243,29 @@ def _opt(args, name):
     return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 
 
-PLAN_FIRST = ("[sensei] Work with more than one step: put the plan in your task list first, one short "
-              "item per step, start at once without waiting, and keep the list current so the user "
-              "sees where the work stands.")
+PLAN_NUDGE = ("[sensei] More than one step? Put the steps in your task list before the first change (the "
+              "app's plan list, else TaskCreate or TodoWrite; load a deferred one first), start right away, "
+              "and mark each step as it finishes.")
+
+
+def cmd_prompt(inp):
+    """UserPromptSubmit: a request with more than one step starts with a visible plan. Said with
+    every request, since a note given once at session start fades (seen live: no plan list).
+    On in a repo with gates unless gates.plan is false, and elsewhere once sensei is set up."""
+    prompt = (inp.get("prompt") or "").strip()
+    if len(prompt) < 15 or prompt.startswith("/") or skipping():
+        return 0
+    root = repo_root(inp.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR"))
+    cfg = load_config(root) if root and os.path.isfile(config_path(root)) else None
+    if cfg:
+        if (cfg.get("gates") or {}).get("plan") is False:
+            return 0
+    else:
+        home = os.environ.get("SENSEI_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "sensei")
+        if not os.path.isfile(os.path.join(home, "profile.md")):
+            return 0
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": PLAN_NUDGE}}))
+    return 0
 
 
 def cmd_session_start(inp):
@@ -1256,8 +1278,6 @@ def cmd_session_start(inp):
     if summary:
         out.append("[sensei] Developer (senior peer; never explain basics):")
         out.extend(summary)
-    if summary or cfg:
-        out.append(PLAN_FIRST)
 
     if root:
         note = config_note(root)
@@ -1495,21 +1515,8 @@ def cmd_check_edit(inp):
     sid = current_session(inp)
     ignored = matches(rel, cfg.get("ignore", DEFAULT_IGNORE))
     with updating_state(root) as st:
-        buckets = [st]
-        if sid:  # who wrote it: other sessions keep out of this file until it is committed
-            rec = session_rec(st, sid, inp)
-            files = rec["files"] if isinstance(rec.get("files"), dict) else {}
-            files[rel] = int(time.time())
-            if len(files) > SESSION_FILES_MAX:
-                files = dict(sorted(files.items(), key=lambda kv: kv[1])[-SESSION_FILES_MAX:])
-            rec["files"] = files
-            buckets.append(rec)
-        if not ignored:
-            st.setdefault("task_start", int(time.time()))
-            for bucket in buckets:
-                touched = bucket.setdefault("touched", [])
-                if rel not in touched:
-                    touched.append(rel)
+        # who wrote it: other sessions keep out of this file until it is committed
+        record_edits(st, sid, inp, [rel], [] if ignored else [rel])
         warned = list(st.get("warned") or [])
     if ignored or (cfg.get("gates") or {}).get("edit") is False:
         return 0  # the Stop gate still sees the file
@@ -2172,7 +2179,285 @@ def commit_scope(root, calls, commit):
     return True
 
 
+# ---------------------------------------------------------------- Bash in a shared checkout
+#
+# Edit and Write go through pre-edit. A shell command can write files too (sed -i, a redirect, an
+# inline script) and git can discard everyone's uncommitted work at once (stash, reset --hard).
+# Clear cases are refused before they run; post-bash catches the rest afterwards.
+
+INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "php", "deno", "bun")
+WRITE_CALL = re.compile(
+    r"(?:\bopen\([^)]*,\s*(?:mode\s*=\s*)?|\.open\(\s*)['\"](?:[wax]b?\+?|r\+b?|\+?>{1,2})['\"]"  # open(p, 'w')
+    r"|write_text\(|write_bytes\(|writeFile|appendFile|createWriteStream|(?<!stdout|stderr)\.write\("
+    r"|\bfs\.(?:rm|unlink|rename)|os\.(?:remove|rename|replace|unlink)\(|shutil\.(?:move|rmtree|copy\w*)\("
+    r"|File\.(?:delete|rename)|\bunlink\s*\(")
+
+
+def path_in(rel, text):
+    return re.search(r"(?:^|(?<=[\s'\"=(,<>]))(?:[^\s'\"=(,<>]*/)?%s(?=$|[\s'\");,|&>])" % re.escape(rel), text)
+
+
+def shell_segments(command):
+    for seg in re.split(r"&&|\|\||[;\n|]", command):
+        try:
+            tokens = [t.strip("\"'") for t in shlex.split(seg, posix=False)]
+        except ValueError:
+            tokens = seg.split()
+        while tokens and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]) or tokens[0] in CMD_PREFIX):
+            tokens = tokens[1:]
+        if tokens:
+            yield seg, tokens
+
+
+def command_writes(command, rel):
+    """Does this shell command plainly write, move or delete `rel`? Reading it is fine."""
+    if not path_in(rel, command):
+        return False
+    if re.search(r">>?\|?\s*(?:[^\s'\"]*/)?%s(?=$|[\s'\");|&])" % re.escape(rel), command):
+        return True  # a redirect into the file
+    for seg, tokens in shell_segments(command):
+        name = os.path.basename(tokens[0])
+        here = path_in(rel, seg)
+        if name in ("tee",) and here:
+            return True
+        if name in ("sed", "perl", "ruby", "gsed") and here and any(
+                t.startswith(("-i", "--in-place")) or re.match(r"^-\w*i", t) for t in tokens[1:]):
+            return True
+        if name in ("rm", "unlink", "truncate", "touch", "shred", "mv", "chmod") and here:
+            return True
+        if name in ("cp", "install", "ln", "rsync") and len(tokens) > 2 and path_in(rel, tokens[-1]):
+            return True
+        if name == "dd" and re.search(r"\bof=(?:[^\s]*/)?%s\b" % re.escape(rel), seg):
+            return True
+        if name == "git" and here:
+            rest = tokens[1:]
+            while rest and rest[0].startswith("-"):
+                rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+            sub = rest[0] if rest else ""
+            index_only = ("--staged" in rest and not {"--worktree", "-W"} & set(rest)) or \
+                (sub == "rm" and "--cached" in rest)
+            if sub in ("checkout", "restore", "rm", "mv") and not index_only:
+                return True
+    first = os.path.basename(next(shell_segments(command), ("", [""]))[1][0])
+    if re.sub(r"[\d.]+$", "", first) in INTERPRETERS or re.search(r"\b(?:python3?|node|ruby|perl)\b\s+-", command):
+        return bool(WRITE_CALL.search(command))  # an inline script that writes, with the file named in it
+    return False
+
+
+def stash_paths(args):
+    """Action and pathspecs of a `git stash` call (`-m` values are not paths)."""
+    if "--" in args:
+        head, spec = args[:args.index("--")], args[args.index("--") + 1:]
+    else:
+        head, spec = args, []
+    words, skip = [], False
+    for a in head:
+        if skip:
+            skip = False
+        elif a in ("-m", "--message"):
+            skip = True
+        elif not a.startswith("-"):
+            words.append(a)
+    action = words[0] if words and words[0] in ("push", "save", "list", "show", "apply", "pop", "drop",
+                                                 "branch", "clear", "create", "store") else "push"
+    if words and words[0] == action:
+        words = words[1:]
+    return action, spec or ([] if action == "save" else words)
+
+
+def git_discards(root, command, cwd, held):
+    """The git calls in this command that would take away or move other sessions' uncommitted
+    work: everything at once (stash, reset --hard, clean -f, a branch switch), or a path that
+    covers their files (`checkout .`, `restore src/`)."""
+    def covers(p):
+        p = p.strip("/") if p not in ("/", ":/") else p
+        return p in (".", "*", ":/", "") or any(h == p or h.startswith(p + "/") for h in held)
+
+    found = []
+    for d, sub, args in git_calls(command, cwd):
+        if os.path.realpath(d) != os.path.realpath(cwd) and repo_root(d) != root:
+            continue  # a git call in another repository
+        opts = [a for a in args if a.startswith("-")]
+        words = [a for a in args if not a.startswith("-") and a != "--"]
+        if sub == "stash":
+            action, paths = stash_paths(args)
+            if action == "save" or (action == "push" and (not paths or any(covers(p) for p in paths))):
+                found.append("git stash")
+        elif sub == "reset" and "--hard" in opts:
+            found.append("git reset --hard")
+        elif sub == "clean" and any(o == "--force" or re.match(r"^-[a-zA-Z]*f", o) for o in opts):
+            found.append("git clean -f")
+        elif sub in ("checkout", "restore") and "--staged" not in opts and any(covers(p) for p in words) \
+                and not (sub == "checkout" and len(words) == 1 and "--" not in args
+                         and git(root, "rev-parse", "--verify", "--quiet", "refs/heads/" + words[0]).strip()):
+            found.append("git %s %s" % (sub, next(p for p in words if covers(p))))
+        elif sub == "switch" or (sub == "checkout" and ({"-b", "-B", "-f", "--force"} & set(opts))):
+            found.append("git %s" % " ".join([sub] + opts[:1]))
+        elif sub == "checkout" and len(words) == 1 and "--" not in args \
+                and git(root, "rev-parse", "--verify", "--quiet", "refs/heads/" + words[0]).strip():
+            found.append("git checkout %s" % words[0])
+    return found
+
+
+def bash_guard(inp):
+    """PreToolUse Bash: refuse a command that writes another live session's uncommitted file,
+    or that discards or moves everyone's uncommitted work while another session has some."""
+    sid = current_session(inp)
+    command = (inp.get("tool_input") or {}).get("command") or ""
+    cwd = inp.get("cwd") or os.getcwd()
+    root = repo_root(cwd) if sid and command else None
+    if not root or skipping() or re.search(r"\b%s=1\b" % SKIP_ENV, command):
+        return None
+    if not os.path.isfile(config_path(root)):
+        return None
+    cfg = load_config(root)
+    if not cfg or (cfg.get("gates") or {}).get("sessions") is False:
+        return None
+    st = load_state(root)
+    foreign = {rel: s for rel, s in file_owners(st, me=sid).items() if s != sid}
+    if not foreign:
+        return None
+    named = [rel for rel in foreign if path_in(rel, command)]
+    risky = "git" in command and re.search(r"\b(?:stash|reset|clean|checkout|restore|switch)\b", command)
+    if not named and not risky:
+        return None
+    others = others_work(root, st, sid)
+    if not others:
+        return None
+    held = {p: k for k, ps in others.items() for p in ps}
+    hit = [rel for rel in named if rel in held and command_writes(command, rel)]
+    gate_cmd = quote_arg(os.path.abspath(__file__))
+    if hit:
+        owner = held[hit[0]]
+        rec = st["sessions"][owner]
+        return ("sensei: this command writes %s, which has uncommitted changes from another Claude session "
+                "in this checkout ('%s'). That would mix the two pieces of work. Leave the file to that "
+                "session: do your part elsewhere, or tell the user what has to change in it. Only if the "
+                "user says to take it over: `python3 %s claim %s`, then retry."
+                % (", ".join(hit), session_label(rec) or "session " + owner[:8], gate_cmd,
+                   " ".join(quote_arg(r) for r in hit)))
+    discards = git_discards(root, command, cwd, held) if risky else []
+    if discards:
+        return ("sensei: `%s` would also take away or move another Claude session's uncommitted work in "
+                "this checkout: %s. Act on this session's files only (`git stash push -- <paths>`, "
+                "`git restore -- <paths>`; `python3 %s mine` lists them), or ask the user first. Separate "
+                "work belongs in a worktree (EnterWorktree)." % (discards[0], describe_others(st, others), gate_cmd))
+    return None
+
+
+BASH_MARKS_HOURS = 6  # a command that never finished leaves its start mark this long
+
+
+def bash_marks(root):
+    return os.path.join(state_dir(root), "bash")
+
+
+def tool_use(inp):
+    return re.sub(r"[^\w.-]", "", str(inp.get("tool_use_id") or ""))[:80]
+
+
+def bash_started(inp):
+    """Mark when a command starts, so the files it changes can be told apart afterwards."""
+    tid = tool_use(inp)
+    root = repo_root(inp.get("cwd") or os.getcwd()) if tid else None
+    if not root or not os.path.isfile(config_path(root)):
+        return
+    d = bash_marks(root)
+    try:
+        os.makedirs(d, exist_ok=True)
+        old = time.time() - BASH_MARKS_HOURS * 3600
+        for e in os.scandir(d):
+            if e.stat().st_mtime < old:
+                os.remove(e.path)
+        with open(os.path.join(d, tid), "w") as f:
+            f.write(repr(time.time()))
+    except OSError:
+        pass
+
+
+def cmd_post_bash(inp):
+    """PostToolUse Bash|PowerShell: files a command changed (sed, a script, a generator) count as
+    this session's edits, as Edit and Write do: the Stop gate verifies them, and other sessions
+    keep out of them. A file another session edited while the command ran stays theirs."""
+    tid = tool_use(inp)
+    root = repo_root(inp.get("cwd") or os.getcwd()) if tid else None
+    if not root or not os.path.isfile(config_path(root)):
+        return 0
+    mark = os.path.join(bash_marks(root), tid)
+    try:
+        with open(mark) as f:
+            started = float(f.read().strip() or 0)
+        os.remove(mark)
+    except (OSError, ValueError):
+        return 0
+    cfg = load_config(root)
+    if not cfg:
+        return 0
+    sid = current_session(inp)
+    st = load_state(root)
+    sessions = st.get("sessions") or {}
+    theirs = {rel for k, rec in sessions.items() if k != sid and isinstance(rec, dict)
+              for rel, ts in (rec.get("files") or {}).items() if ts >= started - 1}
+    held = {}
+    if sid and (cfg.get("gates") or {}).get("sessions") is not False:
+        held = {rel: k for rel, k in file_owners(st, me=sid).items() if k != sid and rel not in theirs}
+    changed, crossed = [], []
+    for rel in sorted(dirty_paths(root)):
+        if rel in theirs:
+            continue  # the other session wrote it while this command ran
+        try:
+            if os.stat(os.path.join(root, rel)).st_mtime >= started - 1:
+                (crossed if rel in held else changed).append(rel)
+        except OSError:
+            continue  # deleted: nothing left to verify or to hold
+    if changed or crossed:
+        ignore = cfg.get("ignore", DEFAULT_IGNORE)
+        with updating_state(root) as st2:
+            record_edits(st2, sid, inp, changed, [rel for rel in changed + crossed if not matches(rel, ignore)])
+    if crossed:
+        rec = sessions.get(held[crossed[0]]) or {}
+        print(json.dumps({
+            "decision": "block",
+            "reason": "sensei: this command changed %s, which also holds another Claude session's uncommitted "
+                      "work ('%s'). The two pieces of work are now mixed in it. Do not undo that with git "
+                      "checkout, restore or stash: that throws away the other session's work too. Tell the user "
+                      "what you changed there, and leave the file alone from now on."
+                      % (", ".join(crossed), session_label(rec) or "session " + held[crossed[0]][:8]),
+            "systemMessage": "🥋 sensei ⚠️ a command changed another session's file: " + ", ".join(crossed),
+        }, ensure_ascii=False))
+    return 0
+
+
+def record_edits(st, sid, inp, owned, touched):
+    """Files this session wrote: held by it until committed, and to verify at the end of the turn."""
+    buckets = [st]
+    now = int(time.time())
+    if sid:
+        rec = session_rec(st, sid, inp)
+        files = rec["files"] if isinstance(rec.get("files"), dict) else {}
+        for rel in owned:
+            files[rel] = now
+        if len(files) > SESSION_FILES_MAX:
+            files = dict(sorted(files.items(), key=lambda kv: kv[1])[-SESSION_FILES_MAX:])
+        rec["files"] = files
+        buckets.append(rec)
+    if touched:
+        st.setdefault("task_start", now)
+        for bucket in buckets:
+            have = bucket.setdefault("touched", [])
+            have.extend(rel for rel in touched if rel not in have)
+
+
 def cmd_pre_bash(inp):
+    try:
+        reason = bash_guard(inp)
+    except Exception:  # the guard keeps sessions apart; it must never stand in a command's way by failing
+        reason = None
+    if reason:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": reason}}))
+        return 0
+    bash_started(inp)
     command = (inp.get("tool_input") or {}).get("command") or ""
     if "commit" not in command or not GIT_COMMIT.search(command):
         return 0
@@ -2447,8 +2732,16 @@ def card_intent(path):
     return ""
 
 
+def progress_bar(done, total, width=8):
+    """'▰▰▰▱▱▱▱▱ 40%': the share of steps finished."""
+    pct = int(round(100.0 * done / total)) if total else 0
+    filled = int(round(width * done / total)) if total else 0
+    return paint("▰" * filled, "36") + paint("▱" * (width - filled), "2") + " %d%%" % pct
+
+
 def plan_progress(sid):
-    """'▶ 2/5 Writing the tests' from Claude Code's own task list, when it keeps one on disk."""
+    """'▰▰▰▱▱▱▱▱ 40% Writing the tests' from Claude Code's own task list, when it keeps one on disk:
+    the share of steps finished, then the step being worked on."""
     if not sid:
         return ""
     base = os.path.join(os.path.expanduser("~"), ".claude")
@@ -2469,10 +2762,8 @@ def plan_progress(sid):
         return ""
     done = sum(1 for i in items if i["status"] == "completed")
     now = next((i for i in items if i["status"] == "in_progress"), None)
-    if not now:
-        return "▶ %d/%d done" % (done, len(items))
-    text = now.get("activeForm") or now.get("subject") or now.get("content") or ""
-    return "▶ %d/%d%s" % (items.index(now) + 1, len(items), " " + short(text, 32) if text else "")
+    text = (now.get("activeForm") or now.get("subject") or now.get("content") or "") if now else ""
+    return progress_bar(done, len(items)) + (" " + short(text, 30) if text else "")
 
 
 def status_line(inp, quiet_off=False):
@@ -2487,9 +2778,9 @@ def status_line(inp, quiet_off=False):
     sid = current_session(inp)
     parts = [paint("🥋 sensei", "1;36")]
     intent = card_intent(task_card(root, st, sid)[0])
-    if intent:
-        parts.append("📋 " + short(intent, 40))
     plan = plan_progress(sid)
+    if intent:
+        parts.append("📋 " + short(intent, 28 if plan else 40))
     if plan:
         parts.append(plan)
     running = [v for k, v in (st.get("running") or {}).items() if isinstance(v, dict) and pid_alive(k)]
@@ -2509,9 +2800,6 @@ def status_line(inp, quiet_off=False):
               if k != sid and session_alive(rec, now) and rec.get("files") and now - rec.get("seen", 0) < 7200}
     if others:
         parts.append(paint("👥 %d more session%s here" % (len(others), "" if len(others) == 1 else "s"), "35"))
-    model = (inp.get("model") or {}).get("display_name")
-    if model:
-        parts.append(paint(model, "2"))
     return " │ ".join(parts)
 
 
@@ -3849,6 +4137,8 @@ HOOKS = {
     "check-edit": cmd_check_edit,
     "stop": cmd_stop,
     "pre-bash": cmd_pre_bash,
+    "post-bash": cmd_post_bash,
+    "prompt": cmd_prompt,
     "pre-edit": cmd_pre_edit,
     "subagent-stop": cmd_subagent_stop,
     "session-end": cmd_session_end,

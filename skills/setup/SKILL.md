@@ -11,7 +11,7 @@ Run once per repo, about 5 minutes of the user's time. Everything later (`/sense
 
 Talk to the user in their language. Write files in English. The user is a mid or senior developer: no basics.
 
-`GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory.
+`GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
 With an argument, run only that part: `profile` (step 1), `gates` (steps 2–4), `ui` (step 5b), `map` (step 5c), `audit` (step 6).
 
