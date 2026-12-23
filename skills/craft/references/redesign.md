@@ -25,7 +25,7 @@ Read the related brief in `.sensei/briefs/` and `.sensei/taste.md` if they exist
 
 ## 4. Directions
 
-Propose two or three genuinely different directions. For each one:
+Propose two or three genuinely different directions. If the user's question could be answered on another screen or by a feature that already exists, make that one of them. For each one:
 
 ```
 Direction A: Readiness first
@@ -45,7 +45,7 @@ Cost: new preview component; reuses existing tree in an "Advanced" tab
 Keeps: every current action (see must-not-lose list)
 ```
 
-Recommend one and say why. Wait for the user to choose, or to mix directions.
+Recommend one and say why. **Stop here**: end the reply with the question, edit nothing, and wait for the user to choose or to mix directions.
 
 ## 5. Rebuild in steps
 

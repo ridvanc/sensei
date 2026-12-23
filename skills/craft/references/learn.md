@@ -42,11 +42,11 @@ For example:
 - Lists remember filter, sort and page in the URL, so a shared or reloaded link opens the same view. When: any list with filters. How: useListState(). Check: `src/**/*List.tsx` ~ `useListState\(`. Example: screens/Orders/List.tsx (Ana).
 ```
 
-`Check` is optional and only for patterns that leave a mark in code: a hook, a component, a prop. `GATE patterns` reports changed files that match the glob (comma-separated globs are fine) but not the regex, and `ship` treats each one as a review finding. Test the check before saving: `GATE patterns <the example file>` must print `ok`, and `GATE patterns <a file that lacks it>` must report it. Leave `Check` out when a regex would guess; a noisy check gets ignored.
+`Check` is optional and only for patterns that leave a mark in code: a hook, a component, a prop. `GATE patterns` reports changed files that match the glob (comma-separated globs are fine) but not the regex; it runs only when you call it, never during `do` or `ship`. Test the check before saving: `GATE patterns <the example file>` must print `ok`, and `GATE patterns <a file that lacks it>` must report it. Leave `Check` out when a regex would guess; a noisy check gets ignored.
 
 ## 3b. Code, not only screens
 
-When the work came from a person or includes non-UI files, look at how they write each kind of file: structure, validation, error handling, naming, test style. For each kind where their file is clearly the better one to copy, propose swapping the reference in `.sensei/project.md` under `## Patterns` (`- <kind>: <path> — <what to copy>`). Show old and new side by side and change only what the user approves. `GATE context` hands these references out as the pattern to copy in every later task. Habits that a reference file cannot show (for example "every endpoint returns a problem details body") become a pattern line with a `Check` if one fits, otherwise a constraint in `project.md`.
+When the work came from a person or includes non-UI files, look at how they write each kind of file: structure, validation, error handling, naming, test style. For each kind where their file is clearly the better one to copy, propose swapping the reference in `.sensei/project.md` under `## Patterns` (`- <kind>: <path> — <what to copy>`). Show old and new side by side and change only what the user approves. `do` starts every later task from these references. Habits that a reference file cannot show (for example "every endpoint returns a problem details body") become a pattern line with a `Check` if one fits, otherwise a constraint in `project.md`.
 
 If the "How" does not exist yet as a reusable piece, say so and offer to extract it; a pattern that each developer re-implements drifts.
 

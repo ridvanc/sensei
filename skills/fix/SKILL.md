@@ -41,7 +41,7 @@ Trace from the symptom to the cause. Explain it in at most three sentences:
 > **Cause**: the ratio divides by `stats.total`, which is 0 before the first sync.
 > **Why it slipped through**: no test covers an empty partner, and the type allows 0.
 
-Name the layer that missed it in "Why it slipped through". If the code looks deliberate (a comment, a test that asserts it, or a commit message you already read), stop and ask the user before changing it.
+Name the layer that missed it in "Why it slipped through". If the code looks deliberate (a comment, a test that asserts it, or a commit message you already read), stop and ask the user before changing it: say who changed it, when, in which commit and pull request (`../do/references/ask.md`, "History"), and what going back would undo.
 
 Name it when a fix would only patch the symptom: a null check, a try/catch, a retry, a default value placed where the bad value shows up, not where it is created. Prefer fixing the cause. If a symptom patch is the right call (a hotfix, or the cause sits in code you don't own), say so explicitly and note the follow-up.
 
@@ -54,7 +54,7 @@ Name it when a fix would only patch the symptom: a null check, a try/catch, a re
 ## 5. Prove it
 
 - One shell call: the reproduction test, the tests of every file the fix touched, and the typecheck, chained with `&&`. Not the module's whole suite: CI owns the wide run.
-- For UI bugs, look at the screen again.
+- For UI bugs, look at the screen again, read-only on real records.
 
 ## 6. Siblings
 
@@ -84,4 +84,4 @@ Test: <test name>, red before, green after
 Siblings: <none | file:line, ...>
 ```
 
-Add `Recorded in .sensei/defects.md` only after step 7, and at most one line of suggestions: refactors noticed, or, when users saw a raw error or a blank area, one small improvement such as a clear error message (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Then: "`/sensei:ship` when you are ready to commit."
+Add `Recorded in .sensei/defects.md` only after step 7, and at most one line of suggestions: refactors noticed, or, when users saw a raw error or a blank area, one small improvement such as a clear error message (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Then: "`/sensei:ship` to commit, `/sensei:ship pr` to go on to the pull request."

@@ -26,7 +26,7 @@ Ask the user, with your guess: "Which screen is the best in the product today?" 
 
 Write how to run and reach a screen:
 
-- the dev command and URL (`commands.dev` in config), how to sign in (a seeded user, or `storageState` saved by a Playwright login script);
+- the dev command and address (`commands.dev` and `run` in config; name them here, do not repeat a different address), how to sign in (a seeded user, or `storageState` saved by a Playwright login script);
 - the API base path to fake with `page.route`, for example `**/api/**`.
 
 Then try the look script on the golden screen once:

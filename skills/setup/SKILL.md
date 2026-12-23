@@ -32,6 +32,10 @@ Then confirm with the user in **one** batch, showing your best guesses:
 1. **Build**: the typecheck or build `do` and `ship` run once when the work is written.
 2. **Test files**: a command that runs only the given test files (`detect` suggests one for vitest, jest, pytest, dotnet and go). Without it, Claude passes the files to the test runner itself.
 3. **Full test**: for reference and `integrate`; `do` and `ship` leave the wide run to CI.
+4. **Finishing**: how a piece of work gets to a pull request here. Look for a skill or command of the user's own that does it (`~/.claude/commands/`, `~/.claude/skills/`, `.claude/commands/`, `.claude/skills/`: names or descriptions with push, publish, ship, pr) and offer it as `publish`. `/sensei:ship pr` then hands over to it. None, and the remote is not GitHub or GitLab: say that `ship` can only give the create-PR link until there is one.
+5. **Running app**, only for a repo with an app or an API: the address it answers on, what else must be up, who signs in. Take the address from what is really used: a local override (`.env.local`, a launch profile) wins over the default. This becomes `run`.
+
+Run each command you are about to save once, or check that it exists (`package.json` scripts, the solution file). A command CLAUDE.md names that does not exist is a finding: show it and offer to fix the line.
 
 ## 3. Write config
 
@@ -70,6 +74,8 @@ In a code block:
 🥋 sensei is set up in <repo>
 🔨 Build       <command>
 🧪 Test files  <command>, or none
+🚀 Finish      <publish>, or commit only
+🖥️ Run         <url>, needs <what else>, or none
 🧭 Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
 🧹 Cleanup     <what was removed> | nothing to remove
 👉 Next        /sensei:do <your next task>

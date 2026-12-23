@@ -141,7 +141,7 @@ class Taste(unittest.TestCase):
         self.assertNotIn("Extends", out)
 
     def test_without_file(self):
-        self.assertIn("craft learn", Repo().tool("taste")[1])
+        self.assertIn("learn from", Repo().tool("taste")[1])
 
 
 class LearnFrom(unittest.TestCase):
@@ -186,6 +186,15 @@ class Patterns(unittest.TestCase):
         out = r.tool("patterns")[1]
         self.assertIn("missing: web/screens/InvoiceList.tsx: Lists keep filters in the URL", out)
         self.assertNotIn("OrderList", out)
+
+    def test_double_star_also_matches_the_folder_itself(self):
+        r = Repo()
+        r.write(".sensei/taste.md", "## Patterns\n- Lists keep filters. Check: `src/lists/**/*.tsx` ~ `useListState`.\n")
+        r.write("src/lists/Top.tsx", "export const Top = 1;\n")
+        r.write("src/lists/orders/Deep.tsx", "export const Deep = 1;\n")
+        out = r.tool("patterns")[1]
+        self.assertIn("src/lists/Top.tsx", out)
+        self.assertIn("src/lists/orders/Deep.tsx", out)
 
     def test_bad_regex_is_named(self):
         r = Repo()
