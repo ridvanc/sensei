@@ -10,7 +10,7 @@ A new screen should come out "used", not just "working". Quality is set by the b
 
 Talk to the user in their language. The files below are in `references/`, next to this file.
 
-No line-ending checks. Never two files whose names differ only in case. Run nothing while building; at the end, the work's tests and any throwaway render chained with the typecheck by `&&`, one shell call; never `commands.test_fast` or the full suite. A fix reruns what failed plus the test of any file it touched. A render that fails on its fake data is dropped, not fixed.
+No line-ending checks. Never two files whose names differ only in case. Run nothing while building; at the end, the work's tests and any throwaway render chained with the typecheck by `&&`, one shell call; never `commands.test_fast` or the full suite. A fix reruns what failed plus the test of any file it touched. A render that fails on its fake data is dropped, not fixed. Real records are read-only: screens save by themselves, so try an edit on faked data or a test record the user named.
 
 ## Modes
 
@@ -23,7 +23,16 @@ No line-ending checks. Never two files whose names differ only in case. Run noth
 | compare | "why is theirs better than mine" | `compare.md` |
 | learn | "make mine as easy as this screen", "use what X did on the orders page", a teammate's screen | `learn.md` |
 
-`craft-checklist.md` is the scoring bar for redesign, polish and compare. `.sensei/taste.md`, if it exists, raises it: read it once, with the files listed under its `## Extends`.
+`craft-checklist.md` is the scoring bar for redesign, polish and compare. `.sensei/taste.md` of the repo the screen lives in, if it exists, raises it: read it once, with the files listed under its `## Extends`.
+
+## Stop before building
+
+No file is edited before the user has picked, in two cases:
+
+- **redesign**: always. Read the screen, then show two or three directions (`redesign.md`, step 4) with your recommendation, and end the reply there.
+- **new**, only when the request itself leaves the place or the approach open ("where could this go", "suggest something", "how would you do it"): put the options in the same batch as the questions, each with what it costs. A screen the user named ("add a settings page for…") is not open, even when the repo has gaps: announce craft new and go on with the brief and its guesses.
+
+When another screen or an existing feature could solve it, that is one of the directions. "You are free to add filters" is room inside a direction, not a pick. Go straight to building only when the user described the design themselves or said "just do it".
 
 ## Build order (new and change)
 
@@ -32,7 +41,8 @@ Do the work, then look at the screen once. No checklist passes, no scoring round
 1. **Understand**: for a new screen only, at most four questions in one batch, with your guesses filled in. A change asks nothing it can infer from the repo.
 2. **Reference**: build with the components, tokens and words of `.sensei/ui.md` and the neighbouring screens; do not invent a new style.
 3. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
-4. **Look once**: render the real parent screen (a throwaway test with faked data, a browser tool, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up) and read what the user would see. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
+4. **Look once**: see the real parent screen and read what the user would see. When the app already answers and is signed in (`run` in `.sensei/config.json`), open the screen there once, read-only. Otherwise a throwaway test with faked data, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up. Start no server and wait for no sign-in. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
+5. **Hold it to the bar** (new and redesign, only if `.sensei/taste.md` exists): in the same look, with no extra run, go once through the principles and the patterns whose `When` fits, and fix the misses.
 
 ### Too much on screen
 
@@ -48,4 +58,4 @@ When the request is that a screen is crowded, or that its alerts, banners or not
 
 ## Close
 
-One line with what the screen shows now, up to three suggestions, then point to `/sensei:ship`. At most eight lines in all; no list of new strings or changed files.
+One line with what the screen shows now and what it was seen with (a real record, faked data, not seen), up to three suggestions, then point to `/sensei:ship` or `/sensei:ship pr`. At most eight lines in all; no list of new strings or changed files.

@@ -68,10 +68,11 @@ About five minutes, once per repo:
 
 | You say… | Flow |
 |---|---|
+| "why is this column here", "who changed it", "what could be done, no code" | **ask**: the answer first, the history with its pull request, a text you can send on. No file changes |
 | a stack trace, "X shows NaN", "doesn't work" | **fix**: a failing test first, root cause, smallest fix, the same bug elsewhere |
 | "add a settings page" | **craft, new**: a short brief, built from the product's components, one look at the screen |
 | "add an export button to the invoices table" | **craft, change**: the same, plus what must not break |
-| "too crowded", "I don't like this screen", "make it nicer" | **craft**: too much on screen, redesign, polish |
+| "too crowded", "I don't like this screen", "make it nicer" | **craft**: too much on screen, redesign (two or three directions, you pick, then it builds), polish |
 | "make mine as easy as Ana's orders screen" | **craft, learn**: her screens become patterns in `.sensei/taste.md` |
 | "rule: run only the related test project" | **rule**: added to `.sensei/team.md`, followed by every developer's Claude |
 | "refactor…", "merge the worktrees" | **refactor**, **integrate** |
@@ -82,7 +83,9 @@ Say "just do it" to skip the process. Ask in plain words without `/sensei:do` an
 
 `/sensei:do` with no words shows what is set up in the repo, uncommitted work, the audit's open priorities and one next step.
 
-`/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits with a conventional message. It writes a PR description and pushes only when you ask.
+`/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits. `/sensei:ship pr` goes on to the push and the pull request. If you have your own command for that, set it as `publish` in `.sensei/config.json` and ship hands over to it.
+
+When Claude looks at your running app, it only opens, filters and scrolls: real records are read-only.
 
 ## Files sensei creates
 

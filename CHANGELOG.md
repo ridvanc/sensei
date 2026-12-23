@@ -1,5 +1,16 @@
 # Changelog
 
+**0.15.0**: lessons from a week of real use in two repos.
+- Real records are read-only when Claude looks at the running app: open, filter, scroll. A screen that saved by itself had changed a real draft during a look.
+- `/sensei:ship pr` (or `push`) goes on to the push and the pull request without asking again. With `publish` in the config, commit, push and PR are one step owned by the user's own command; no commit before it. ship no longer commits on `main` or `dev`, leaves a tree with other changes alone, and does not write API scripts for hosts without a command line tool.
+- Redesigns, and new screens when the request leaves the place or approach open, stop at two or three directions and wait for the pick. The rule was in `redesign.md` only and was skipped.
+- New **ask** flow for questions and assessments: no file changes, the answer first, who, when and which pull request in one go, and a text to send to the person who asked.
+- `.sensei/` is read for every repo the work touches, in the first shell call, also for small work.
+- New `run` in the config: where the app answers, what else must be up, who signs in. A running app is used as it is, none is started just for a look, and the sign-in is asked for at the start without waiting for it.
+- New screens and redesigns are held to `.sensei/taste.md` during the look, before the close. The close says what the screen was seen with: a real record, faked data, or not seen.
+- Setup asks for `publish` and `run`, and checks that the commands it saves exist.
+- Fix: a pattern `Check` on `dir/**/*.tsx` skipped the files directly in `dir` and still said `ok`.
+
 **0.14.2**: a leaner fix flow.
 - fix reports the reproduction and the cause and goes on; it stops only when the behavior looks intended or the bug cannot be reproduced. Before, "keep the user in the loop" could leave a run waiting for a reply.
 - History only when the code does not explain the bug; `git blame` and the `.sensei/defects.md` entry only for bugs that reached production.

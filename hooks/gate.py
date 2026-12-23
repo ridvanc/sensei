@@ -109,7 +109,7 @@ def matches(rel, patterns):
         p = p.strip()
         if not p:
             continue
-        if fnmatch.fnmatch(rel, p) or ("/" not in p and fnmatch.fnmatch(base, p)):
+        if fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(rel, p.replace("**/", "")) or ("/" not in p and fnmatch.fnmatch(base, p)):
             return True
         if p.endswith("/**") and (rel + "/").startswith(p[:-2]):
             return True
@@ -170,7 +170,7 @@ def cmd_taste(args):
             print()
             printed = True
     if not printed:
-        print("no .sensei/taste.md: run /sensei:craft learn <a screen you like> to start one")
+        print("no .sensei/taste.md: run /sensei:do learn from <a screen you like> to start one")
     return 0
 
 

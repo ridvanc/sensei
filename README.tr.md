@@ -68,10 +68,11 @@ Repo başına bir kez, yaklaşık beş dakika:
 
 | Ne dersen… | Akış |
 |---|---|
+| "bu kolon neden eklenmiş", "kim değiştirmiş", "ne yapılabilir yaz, kodlama yapma" | **ask**: önce cevap, geçmişi PR'ıyla birlikte, karşı tarafa atabileceğin bir metin. Dosya değişmez |
 | stack trace, "X NaN gösteriyor", "çalışmıyor" | **fix**: önce kırmızı test, kök neden, en küçük düzeltme, aynı bug başka yerde var mı |
 | "bir ayarlar sayfası ekle" | **craft, yeni**: kısa bir brief, ürünün bileşenleriyle kurulur, ekrana bir bakış |
 | "fatura tablosuna export butonu ekle" | **craft, değişiklik**: aynısı, artı nelerin bozulmaması gerektiği |
-| "çok kalabalık", "bu ekranı sevmiyorum", "daha güzel yap" | **craft**: kalabalık ekran, redesign, polish |
+| "çok kalabalık", "bu ekranı sevmiyorum", "daha güzel yap" | **craft**: kalabalık ekran, redesign (iki üç yön, sen seçersin, sonra yapar), polish |
 | "benimki de Ayşe'nin sipariş ekranı kadar kolay olsun" | **craft, learn**: onun ekranları `.sensei/taste.md`'de kalıba dönüşür |
 | "kural: sadece ilgili test projesini koş" | **rule**: `.sensei/team.md`'ye eklenir, her geliştiricinin Claude'u uyar |
 | "refactor…", "worktree'leri birleştir" | **refactor**, **integrate** |
@@ -82,7 +83,9 @@ Süreci atlamak için "just do it" de. `/sensei:do` yazmadan düz cümleyle iste
 
 Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi, audit'in açık önceliklerini ve tek bir sonraki adımı gösterir.
 
-`/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve conventional bir mesajla commit'ler. PR açıklamasını yazıp push'u sadece sen istersen yapar.
+`/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve commit'ler. `/sensei:ship pr` push'a ve PR'a kadar gider. Bunun için kendi komutun varsa `.sensei/config.json`'da `publish` olarak yaz; ship işi ona devreder.
+
+Claude çalışan uygulamana bakarken sadece açar, filtreler ve kaydırır: gerçek kayıtlar salt okunurdur.
 
 ## sensei'nin oluşturduğu dosyalar
 

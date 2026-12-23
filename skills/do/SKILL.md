@@ -7,7 +7,7 @@ argument-hint: "<what you want, or what's wrong>"
 
 # Do
 
-The user describes the work; you pick the flow and run it. Never weaken a test or add a silencer to get past one. No helper scripts: git, the editor and the project's own commands only. Talk to the user in their language.
+The user describes the work; you pick the flow and run it. Never weaken a test or add a silencer to get past one. No helper scripts: git, the editor and the project's own commands only. Talk to the user in their language, in every message: the announcement and the one-line updates between steps too.
 
 ## Rules for every flow
 
@@ -16,11 +16,16 @@ These hold in every flow below, craft and fix included.
 - Do not inspect or convert line endings: the editor keeps them.
 - Never give two files names that differ only in case (`AttentionGroup.tsx` next to `attentionGroup.ts`): pick another name for the second.
 - While building, run nothing; the one exception is fix's reproduction, which runs the new failing test once to show it is red. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns what failed plus the test of any file the fix touched, in the same call, so `ship` has nothing to rerun. A throwaway render that fails on its fake data rather than on the screen is deleted, not fixed: say "screen not seen" in the close. Never `commands.test_fast` or the full suite: CI owns the wide run.
+- Real records are read-only: in the running app open, filter and scroll, nothing else. Many screens save by themselves. Try an edit only on faked data or a test record the user named. If a write went out anyway, stop and tell the user which record and what changed; put it back only with their yes.
 - Task list only for large work.
 
 ## Context, once
 
 Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). If `team.md` has `## Extends`, read the `team.md` of each repo it lists too; its own rules win. In a linked worktree without `.sensei/`, read the main worktree's.
+
+Read them all in one shell call together with `git status`. They belong to a repo, not to the folder the session opened in: when the work reaches a sibling repo, read that repo's `team.md`, `config.json` and `project.md` in one call before editing or running anything there, and use its own `commands`, exactly as written.
+
+`run` in `config.json` is for screen work only: where the app answers, what else must be up, who signs in. Check the addresses in one call. An app that answers is used as it is; one that does not is never started for a look, only when the user asks (`commands.dev`). If the look needs a sign-in, ask for it in the first reply and go on building; never wait for it.
 
 ## 0. No request
 
@@ -37,6 +42,7 @@ First row that fits. Screen work always reads `../craft/SKILL.md` before the fir
 
 | The request is about… | Signals | Flow |
 |---|---|---|
+| An answer, not a change | "why is this here", "who changed it", "how does it work", "what could be done", "is he right?", "just answer", "no code" | **ask**: `references/ask.md` |
 | Something broken | error, stack trace, "doesn't work", "wrong value" | `../fix/SKILL.md` |
 | A new screen or user-facing feature | "add a screen", "new page", "build a…" | `../craft/SKILL.md`, new |
 | Too much on a screen | "crowded", "cluttered", "group these", "too many alerts" | `../craft/SKILL.md`, change, with its "Too much on screen" rule |
@@ -52,9 +58,11 @@ First row that fits. Screen work always reads `../craft/SKILL.md` before the fir
 | How Claude should work here, for everyone | "rule: …", "from now on always…", "never do X in this repo", "teach the team that…" | **rule** (section 5b) |
 | Restructuring without behavior change | "refactor", "clean up", "split this" | `references/refactor.md` |
 | Bringing parallel work together | "merge the worktrees", "integrate the agents' branches" | `references/integrate.md` |
-| Anything else | a script, a question, a small change | **direct** |
+| Anything else | a script, a small change | **direct** |
 
 Size guard: a small, obvious change (typo, rename, one string, one condition) is **direct** even when a row matches. Bugs are the exception: a wrong value or a crash always goes to fix, which has its own short path.
+
+"It used to work, have a look" is **fix**, not ask: fix itself stops when the change turns out to be intended. A request to propose first and build after is the build's own flow, with the proposal as its first stop.
 
 If two flows fit, run the one that unblocks the other (a crash before a redesign) and name the second in one line. Ask one question with two or three options only if you cannot make a reasonable guess.
 
@@ -73,6 +81,8 @@ New tests go where they pay: a bug gets a failing test first, and new logic (cal
 The first line of your reply is always the announcement, before any finding, question or setup hint, even when the flow seems obvious. Then start:
 
 > → **fix**: stack trace and a clear wrong value. Reproducing it first. (Say "just do it" to skip the process.)
+
+A **redesign**, and a **new** screen whose place or approach the request itself leaves open, stop before the first edit for the user's pick (craft, "Stop before building").
 
 Large work only gets a plan right after the announcement, in your task list (the app's plan list, TodoWrite or TaskCreate, whichever you have): one short imperative item per step, advanced as each finishes. Small and medium work keep no task list: start at once.
 
@@ -99,6 +109,7 @@ When the user corrects how you work and the correction would apply to anyone in 
 
 Do not start another flow unasked. At most eight lines in all; assumptions only the ones the user may want to change, one short line each. End with:
 
-- what changed and how it was verified, in one or two lines;
+- what changed and how it was verified, in one or two lines, naming what the screen was seen with: a real record, faked data, or not seen;
+- when the request quotes someone else (a business user, a customer), one or two sentences the user can send them as they are, with no code words;
 - at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);
-- the next step, usually: "`/sensei:ship` when you are ready to commit." If the repo has no `.sensei/config.json`, the next step is instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." If it has a config but no `.sensei/project.md`, add once: "`/sensei:setup map` writes the project map (~1 min)."
+- the next step, usually: "`/sensei:ship` to commit, `/sensei:ship pr` to go on to the pull request." If the repo has no `.sensei/config.json`, the next step is instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." If it has a config but no `.sensei/project.md`, add once: "`/sensei:setup map` writes the project map (~1 min)."
