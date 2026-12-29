@@ -1,5 +1,11 @@
 # Changelog
 
+**0.17.2**: `do` reads less and takes fewer rounds.
+- `skills/do/SKILL.md` is a quarter shorter, and the recipe for the outside look a sixth. The rule flow has its own file, and the one-line coach note no longer needs the whole coach file. Medium work loads about a third less instruction text.
+- The last edits, the tests and the outside look go out in one message, and files that will be edited are opened once instead of twice.
+- Measured side by side with 0.17.1, two runs each: a medium change takes 5 rounds to the model instead of 6 or 7, the main session reads back 123,000 tokens instead of 184,000, and the cost goes from $0.42 to $0.40. The time stays the same.
+- Evals: a new case for the rule flow. The cases for the rewritten parts passed; the full set was not run for this version.
+
 **0.17.1**: the same outside look in less time.
 - The tests and the outside agent now really run side by side. Claude Code runs a test command and a foreground agent from one message one after the other, so the user waited for both in turn. The tests go to the background now, and the wait ends the moment they do.
 - The outside look is an agent of the plugin (`sensei:fresh-eyes`). Its instructions are no longer written out again for every look; the call holds only the request, who uses it and where the result is. It reads in parallel, at most eight files, and does not open the brief, which holds the reasons.

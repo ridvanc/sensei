@@ -13,7 +13,7 @@ The user wants an answer: how something works, why it is there, who changed it, 
 
 ## When they ask what could be done
 
-Also when they paste a request from the business and ask what you make of it. Take the wider view first (`../SKILL.md`, section 3b): the best option is often not one of the ways the request was worded.
+Also when they paste a request from the business and ask what you make of it. Take the wider view first (`../SKILL.md`, "The wider view"): the best option is often not one of the ways the request was worded.
 
 - What happens today, and which part of the complaint is right.
 - At most three options, the recommended one first: what the user would see, what it costs, what can break later (a renamed or deleted record, a new one nobody configured, old data).
