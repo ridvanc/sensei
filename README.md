@@ -97,11 +97,11 @@ The business asks for something, you solve the ticket, and your lead asks why no
 
 1. **At the start**, one *Not said* line: the points the request leaves open. "Is the fee on the full amount or on what is still open? Does the customer's statement show it too?" Claude goes on and you answer if you know. It stops only when going on would be thrown away or is hard to undo, for example when the product already has that screen.
 2. **On a screen**, it goes through the job once as its user and takes out every click, wait and second place that is only there for the software. A Preview button becomes a result that follows the hand.
-3. **At the end**, *fresh eyes*: an agent that knows only your request and the result, not the reasons. Does it solve the real need, does the logic hold in awkward cases, what else uses the same data? At most three notes. Defects are fixed, a rule nobody decided comes back as a question you can send to the business as it is. Your answer is kept in `.sensei/lead.md` and not asked again. One file with a few lines and no business rule goes without this look.
+3. **At the end**, *fresh eyes*: an agent that knows only your request and the result, not the reasons. Does it solve the real need, does the logic hold in awkward cases, what else uses the same data? At most three notes. Defects are fixed, a rule nobody decided comes back as a question you can send to the business as it is. Your answer is kept in `.sensei/lead.md` and not asked again. A few lines in one file, a refactor, or a small fix with its own test goes without this look, unless a business rule changes.
 
 What only your lead knows has to come in once. Tell Claude each remark ("my lead asked what happens to the old ones"), or start with `/sensei:setup lead`. With the coach mode `deep`, Claude asks what *you* see before it shows its own list.
 
-Seeing more costs time and tokens: in our test runs medium work took up to 50 seconds longer and cost up to twice as much. "just do it" skips all of it.
+Seeing more costs time and tokens: in our test runs a medium change took about 15 seconds longer and cost about half as much again. The outside look runs next to your tests, so with slow tests you hardly wait for it. "just do it" skips all of it.
 
 When Claude looks at your running app, it only opens, filters and scrolls: real records are read-only.
 

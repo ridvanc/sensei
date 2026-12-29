@@ -36,7 +36,7 @@ A clear defect (it crashes, a state is missing, something the request asked for 
 
 You made this work, so your own look agrees with it. `/sensei:do` ends with an outside look by an agent that knows only the request and the result; work that did not come through it, or changed in substance since, gets that look here. Running `/sensei:ship` is the user's request for this agent.
 
-Follow `../eyes/references/fresh-eyes.md`: what is too small for it, the prompt to send (never one of your own, it would carry your reasons), and what to do with the answer. Send the agent in the same message as step 3's shell call; both are back before the commit.
+Follow `../eyes/references/fresh-eyes.md`: what goes without it, the lines to send to the agent `sensei:fresh-eyes`, and what to do with the answer. Send it in one message with step 3's shell call, that call first and with `run_in_background: true`, or they run one after the other; both are back before the commit.
 
 ## 3. Check
 

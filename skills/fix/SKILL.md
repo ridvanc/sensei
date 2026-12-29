@@ -55,7 +55,8 @@ Name it when a fix would only patch the symptom: a null check, a try/catch, a re
 
 - One shell call: the reproduction test, the tests of every file the fix touched, and the typecheck, chained with `&&`. Not the module's whole suite: CI owns the wide run.
 - For UI bugs, look at the screen again, read-only on real records.
-- Unless step 0 took the short path: in the same message as that call, one outside look by an agent that knows the bug report and the fix, not your reasons (`../eyes/references/fresh-eyes.md`). It asks what you no longer can: is this the bug the person meant, what do records already saved with the wrong value show now, who else read that value.
+- Records already saved with the wrong value, and whoever else read it: when the fix leaves them wrong, say so in the close.
+- Only when the fix changes a business rule or more than three files: that call with `run_in_background: true` and, in the same message, one outside look by the agent `sensei:fresh-eyes` (`../eyes/references/fresh-eyes.md`).
 
 ## 6. Siblings
 
@@ -86,6 +87,5 @@ Siblings: <none | file:line, ...>
 ```
 
 Then "Fresh eyes:" with their notes, when they looked.
-
 
 Add `Recorded in .sensei/defects.md` only after step 7, and at most one line of suggestions: refactors noticed, or, when users saw a raw error or a blank area, one small improvement such as a clear error message (craft principles 7 and 8 in `../craft/references/craft-checklist.md`). Then: "`/sensei:ship` to commit, `/sensei:ship pr` to go on to the pull request."

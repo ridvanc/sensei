@@ -4,52 +4,45 @@ One look by an agent that did not do the work. You know why every choice was mad
 
 ## When
 
-Once per piece of work, when the code is written, in the same message as the final test and typecheck call, so it costs little waiting. Bug fixes, refactors and medium changes included. Installing sensei is the user's standing request for this one agent. Having looked yourself is no reason to skip it.
+Once per piece of work that builds something or changes behavior, when the code is written, side by side with the final test and typecheck call ("Send it"). Installing sensei is the user's standing request for this one agent. Having looked yourself is no reason to skip it.
 
 Skip it for:
 
-- one file and a few lines that touch no business rule (a calculation, an approval or status flow, who may see or do what), fix's short path, docs, config;
+- one file and a few lines that touch no business rule (a calculation, an approval or status flow, who may see or do what), docs, config;
+- a bug fix with a test that failed first, unless it changes a business rule or more than three files; a refactor, whose tests already say that nothing changed;
 - work that already had its look in this conversation, also when its notes were fixed since;
 - "just do it", or a line in `team.md` that says so;
 - a session with no agent tool: say "no outside look" in the close, and do not play the outsider yourself.
 
 When the user asks for a look, run it at any size and on anything: a plan, an idea, a business request, a branch, someone else's pull request.
 
-## Give it
+## Send it
 
-- **The request**, in the user's own words, with the corrections they made on the way and any message of a customer or colleague they pasted. Not your summary: a summary already holds your reading of it. No request in this conversation: use what the user typed after the command and say the rest is unknown.
-- **Who uses it**, in one line, if the request or the brief says so.
-- **The result**: the paths of screenshots that already exist, and the diff as a command it can run, with this work's code files: `git diff HEAD -- <files>`, `git diff --cached <base> -- <files>` once staged, `git diff <base>...<branch>` for a branch. Git leaves untracked files out of a diff: name new ones by path. For a plan or an idea, its text.
-- **The lead's list**: the path of `.sensei/lead.md`, if it exists. Nothing else under `.sensei/`, no brief and no plan: your reasons are written there.
+Two calls in one message, in this order:
 
-Leave out the options you weighed, why you chose this one, what you already see as weak, your own suggestions, and any file to compare with: finding that is its job.
+1. the test and typecheck command with `; echo "exit $?"` at its end, with `run_in_background: true`;
+2. one agent of the type `sensei:fresh-eyes`, in the foreground.
 
-## Prompt
+Two foreground calls in one message run one after the other, and the user waits for both in turn. When the agent is back, read the output file. No `exit` line yet: `until grep -q '^exit ' <output file>; do sleep 0.5; done; cat <output file>` ends the moment the command does; a fixed `sleep` only guesses. No close and no commit before it says `exit 0`.
 
-One general-purpose agent, on this session's model, not in the background: the close waits for it. Fill the brackets, change nothing else. For a plan or an idea, replace "has just been finished by somebody else" with "is about to be built":
+The agent knows its questions and its form, so the prompt is only these lines, with no advice of yours:
 
 ```
-Someone asked for the work below and it has just been finished by somebody else. Look at it the way the most experienced person on this product would: they know the business, they did not do this work, and they ask "why did nobody see this?". You owe the choices made nothing.
-
-Request, word for word: <request>
-Who uses it: <one line, or "unknown">
-Result: <screenshot paths>; `<diff command>` in <repo path>; new files: <paths>
-The lead's list: <path of lead.md, or "none">
-
-1. What was the person really after? Follow them one step before this work and one step after it: does it get them to the end of their job, or only do what the words said?
-2. Does the logic hold in real life? Forget the code for a moment and walk one ordinary case and two awkward ones through it, with real values, the way the business would meet them (half done, taken back, done twice, empty, on the last day, by the wrong person). Where does it give an answer the person would call wrong or unfair, miss a step, or decide something nobody decided?
-3. Is this the right place to solve it? Search the repo for who else uses the same data or rule (another screen, a report, an export, an integration, records that already exist) and for something that already does this. What now disagrees, what was forgotten, what would have been simpler?
-4. For each question on the lead's list whose "When" fits: what is the honest answer here?
-5. Only for a screen: do the job on it once, gesture by gesture, from opening it to being done. Which click, wait, look somewhere else or thing to remember could vanish because the screen shows the result by itself or already knows the answer? Where does a newcomer get stuck?
-
-Read-only: change no file, run no build and no tests, open at most eight files. No scores, no praise, nothing on naming, style or test coverage.
-
-Answer in <the user's language>, at most three notes, first the one that would cost most if nobody noticed (wrong direction or wrong logic, then work the user should not have to do, looks last), one sentence of at most 30 words each: what is wrong for whom, where (screen or file:line), what you would do instead. Only notes you would bother a busy colleague with. If there are none, answer "Nothing to add": that is a good result.
+Request, word for word: <the user's own words, with their corrections and any message they pasted>
+Used by: <one line, or "unknown">
+Result: <diff command> in <repo path>; new files: <paths>; screenshots: <paths>
+The lead's list: <path of .sensei/lead.md, or "none">
+Answer in: <the user's language>
 ```
+
+- The request is not your summary: a summary already holds your reading of it. No request in this conversation: what the user typed after the command, and "the rest is unknown".
+- The diff command names this work's code files: `git diff HEAD -- <files>`, `git diff --cached <base> -- <files>` once staged, `git diff <base>...<branch>` for a branch. Git leaves untracked files out of a diff: name new ones by path. For a plan or an idea, its text.
+- The agent runs on Sonnet, whatever model the session uses. Pass `model: opus` in the call only when the user asks for a stronger look.
+- Your reasons stay out: the options you weighed, what you already see as weak, a file to compare with, the brief. Finding that is its job.
 
 ## Use what comes back
 
-Check each note against the code or the screen before you pass it on. In your reply each note is one line of two short sentences, in this form, with nothing of yours added (no proof, no second alternative, no summary of the notes before or after them); the user asks when they want more:
+Pass the notes on at once. Open a file again only for a note that you know nothing about or doubt, and fix only what is a defect below. A note that repeats a line of the wider view takes its place: every point is said once. In your reply each note is one line of two short sentences, at most 40 words, in this form, with nothing of yours added (no proof, no second alternative, no summary of the notes before or after them); the user asks when they want more:
 
 > `<where>`: <what goes wrong, for whom>. <What to do instead, or the question to decide.>
 > `Checkout.tsx:12`: a returning customer types the whole address again. Fill in the last one used.

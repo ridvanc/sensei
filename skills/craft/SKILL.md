@@ -45,7 +45,7 @@ Do the work, then look at the screen once. No checklist passes, no scoring round
 4. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
 5. **Look once**: see the real parent screen and read what the user would see. When the app already answers and is signed in (`run` in `.sensei/config.json`), open the screen there once, read-only. Otherwise a throwaway test with faked data, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up. Start no server and wait for no sign-in. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
 6. **Hold it to the bar** (new and redesign, only if `.sensei/taste.md` exists): in the same look, with no extra run, go once through the principles and the patterns whose `When` fits, and fix the misses.
-7. **Fresh eyes**: in the same message as the final test call, one outside look by an agent that knows the request and the result, not your reasons (`../eyes/references/fresh-eyes.md`). Its notes go in the close.
+7. **Fresh eyes**: in one message the final test call with `run_in_background: true`, then the agent `sensei:fresh-eyes` for one outside look (`../eyes/references/fresh-eyes.md`). Its notes go in the close.
 
 ### Too much on screen
 
@@ -61,4 +61,4 @@ When the request is that a screen is crowded, or that its alerts, banners or not
 
 ## Close
 
-One line with what the screen shows now and what it was seen with (a real record, faked data, not seen), the **Wider view** (at most three lines), the notes of the fresh eyes, or up to three suggestions of your own when they had none, then point to `/sensei:ship` or `/sensei:ship pr`. At most eight lines, the wider view and their notes not counted; no list of new strings or changed files.
+One line with what the screen shows now and what it was seen with (a real record, faked data, not seen), the **Wider view** (at most three lines), the notes of the fresh eyes, or up to three suggestions of your own when they had none, then point to `/sensei:ship` or `/sensei:ship pr`. At most fifteen lines and about 200 words in all, every point said once; no list of new strings or changed files.

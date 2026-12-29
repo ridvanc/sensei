@@ -97,11 +97,11 @@ Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi, 
 
 1. **Başta** tek satır, *Söylenmeyen*: isteğin açık bıraktığı noktalar. "Bedel tutarın tamamından mı, kalan borçtan mı? Müşterinin ekstresinde de görünecek mi?" Claude devam eder, biliyorsan cevap verirsin. Sadece yapılan iş çöpe gidecekse ya da geri dönüşü zorsa durur; örneğin üründe o ekran zaten varsa.
 2. **Ekranda** işi bir kez kullanıcısı gibi baştan sona yapar; sadece yazılım için duran her tıklamayı, beklemeyi ve ikinci yeri çıkarır. Preview butonu, eli takip eden bir sonuca dönüşür.
-3. **Sonda** *dışarıdan göz*: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan. Asıl dert çözülmüş mü, mantık tuhaf durumlarda da tutuyor mu, aynı veriyi başka kim kullanıyor? En fazla üç not. Hatalar düzeltilir; kimsenin karar vermediği bir kural, iş birimine olduğu gibi gönderebileceğin bir soru olarak döner. Cevabın `.sensei/lead.md`'de kalır, bir daha sorulmaz. Tek dosyada, iş kuralına dokunmayan birkaç satır bu bakışa girmez.
+3. **Sonda** *dışarıdan göz*: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan. Asıl dert çözülmüş mü, mantık tuhaf durumlarda da tutuyor mu, aynı veriyi başka kim kullanıyor? En fazla üç not. Hatalar düzeltilir; kimsenin karar vermediği bir kural, iş birimine olduğu gibi gönderebileceğin bir soru olarak döner. Cevabın `.sensei/lead.md`'de kalır, bir daha sorulmaz. Tek dosyada birkaç satır, refactor ya da kendi testi olan küçük bir düzeltme, iş kuralı değişmiyorsa bu bakışa girmez.
 
 Sadece müdürünün bildiği şey bir kez içeri girmek zorunda. Her sözünü Claude'a söyle ("müdürüm eskiler ne olacak dedi") ya da `/sensei:setup lead` ile başla. Koç modu `deep` iken Claude kendi listesini göstermeden önce *senin* ne gördüğünü sorar.
 
-Daha çok görmek süre ve token ister: test koşularımızda orta boy bir iş 50 saniyeye kadar uzadı ve maliyeti iki katına kadar çıktı. "just do it" hepsini atlar.
+Daha çok görmek süre ve token ister: test koşularımızda orta boy bir iş yaklaşık 15 saniye uzadı ve maliyeti yaklaşık yarısı kadar arttı. Dışarıdan bakış testlerinle aynı anda koşar; testler yavaşsa onu neredeyse hiç beklemezsin. "just do it" hepsini atlar.
 
 Claude çalışan uygulamana bakarken sadece açar, filtreler ve kaydırır: gerçek kayıtlar salt okunurdur.
 

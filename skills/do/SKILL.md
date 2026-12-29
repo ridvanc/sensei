@@ -97,7 +97,7 @@ A request says what to do, often as a solution somebody already picked. The lead
 
 A request that leaves nothing open gets no such line. With the coach mode `deep` in the profile, let the user look first: `references/coach.md`, "The lead's eye".
 
-**2. While reading, settle each point.** Use the code step 1 opens, plus one targeted search for who else uses the same data or rule. Look also at **the place**: is this the problem, or one place where it shows, and does the product already do it? What the code answers is settled. For the rest take the most likely answer, keep it in one place in the code, and go on. What you saw beyond the request is said, not built.
+**2. While reading, settle each point.** Use the code step 1 opens, plus one targeted search for who else uses the same data or rule. Look also at **the place**: is this the problem, or one place where it shows, and does the product already do it? What the code answers is settled. For the rest take the most likely answer at once, keep it in one place in the code, and go on: the outside look and the user come after you, so weigh no alternatives here. What you saw beyond the request is said, not built.
 
 Stop and ask one question instead, in at most twelve lines, only when going on would be thrown away or is hard to undo: the product already does this, the real need is clearly another one, or a wrong guess would put wrong money, access or data into real records. If the answer is the business's to give, write the question so the user can send it on as it is: two or three sentences in that person's language, no code words. A flow that already stops for the user (redesign, an open new screen, craft's questions) takes these points into that same stop.
 
@@ -140,15 +140,15 @@ A remark of the lead or a customer that comes in during other work ("my lead als
 
 ## 5c. Fresh eyes
 
-Every piece of work that changed code gets one outside look before the close, by an agent that knows the request and the result but not your reasons: bug fixes, refactors and craft work included. Running `/sensei:do` is the user's request for this agent. Follow `../eyes/references/fresh-eyes.md`; it says what is too small for it, holds the prompt to send, and what to do with the answer. Read it while you build and send the agent in the same message as the final test and typecheck call. The close waits for both.
+Work that built something or changed behavior gets one outside look before the close, by the agent `sensei:fresh-eyes`, which knows the request and the result but not your reasons. Running `/sensei:do` is the user's request for this agent. `../eyes/references/fresh-eyes.md` says what goes without it, the five lines to send, and what to do with the answer: read it together with the flow's own file. Send both in one message, without a text before them: the final test and typecheck call with `run_in_background: true`, then the agent. Otherwise they run one after the other. The close waits for both.
 
 ## 6. Close
 
-Do not start another flow unasked. At most eight lines, the wider view and the notes of the fresh eyes not counted. End with:
+Do not start another flow unasked. The whole reply fits one screen: at most fifteen lines and about 200 words, and every point is said once, in the place where it weighs most. In this order:
 
 - what changed and how it was verified, in one or two lines, naming what the screen was seen with: a real record, faked data, or not seen;
 - the **Wider view** (3b): how each open point was settled, at most three lines;
-- the notes of the fresh eyes, at most three, marked as theirs;
-- when the request quotes someone else (a business user, a customer), one or two sentences the user can send them as they are, with no code words;
+- the notes of the fresh eyes, at most three, marked as theirs, without the ones the wider view already holds;
+- when the request quotes someone else and a question is theirs to answer, that question in one or two sentences the user can send as they are, with no code words;
 - unless the coach mode in the profile is `off`: one coach note, following `references/coach.md`. When the wider view or the fresh eyes found something the user had not said, it is the question that would have found it ("sensei › Ask first next time: <question>"), so that the user asks it first next time, and the journal gets its `seen` line. Otherwise only on a clear signal;
 - the next step, usually: "`/sensei:ship` to commit, `/sensei:ship pr` to go on to the pull request." If the repo has no `.sensei/config.json`, the next step is instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." If it has a config but no `.sensei/project.md`, add once: "`/sensei:setup map` writes the project map (~1 min)."

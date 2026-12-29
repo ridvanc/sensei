@@ -1,5 +1,14 @@
 # Changelog
 
+**0.17.1**: the same outside look in less time.
+- The tests and the outside agent now really run side by side. Claude Code runs a test command and a foreground agent from one message one after the other, so the user waited for both in turn. The tests go to the background now, and the wait ends the moment they do.
+- The outside look is an agent of the plugin (`sensei:fresh-eyes`). Its instructions are no longer written out again for every look; the call holds only the request, who uses it and where the result is. It reads in parallel, at most eight files, and does not open the brief, which holds the reasons.
+- That agent runs on Sonnet instead of the session's model. On the same four cases it found the same main points as Opus. Ask for a look with Opus when you want one.
+- Bug fixes with a test that failed first, and refactors, go without the look, unless a fix changes a business rule or more than three files. Asking for a look works at any size.
+- Shorter close: about 200 words in all, and a point is said once, not in the wider view and again in the notes.
+- Measured side by side with 0.17.0, two runs each: a medium change with 20 seconds of checks went from 77 to about 65 seconds and from $0.60 to $0.44; without checks from 57 to 50 seconds. Against 0.16.1, which had no outside look in `do`, that change takes about 15 seconds longer and costs about half as much again.
+- The rule from 0.17.0 that ship asks about a business rule instead of changing it has now been run against its cases, and holds. The full set of cases was not run for this version.
+
 **0.17.0**: sees what the request leaves out, and learns how your lead looks at work.
 - **Not said.** Flows that build or change behavior open with the one to three points the request leaves open, read off the request itself, so you can answer while Claude builds. The points are settled from the code, and the close says how (**Wider view**, at most three lines). Claude stops and asks only when the work would be thrown away or is hard to undo, for example when the product already has that screen.
 - **Fresh eyes at the end of every `do`**, no longer only in ship: bug fixes, refactors and medium changes too. One file with a few lines and no business rule goes without. The agent follows the person one step before and after the work, looks for who else uses the same data, and goes through a screen gesture by gesture. ship runs it only for work that has not had its look.
