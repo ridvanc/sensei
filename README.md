@@ -83,7 +83,7 @@ Say "just do it" to skip the process. Ask in plain words without `/sensei:do` an
 
 `/sensei:do` with no words shows what is set up in the repo, uncommitted work, the audit's open priorities and one next step.
 
-`/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits. A new screen, a redesign or a large change also gets fresh eyes: an agent that knows only your request and the result, not the reasons, asks whether it solves the real need, whether there is a simpler way and where a newcomer gets stuck. It writes at most three notes and changes nothing. `/sensei:ship pr` goes on to the push and the pull request. If you have your own command for that, set it as `publish` in `.sensei/config.json` and ship hands over to it.
+`/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits. A new screen, a redesign, a large change or a new business rule of any size also gets fresh eyes: an agent that knows only your request and the result, not the reasons, asks whether it solves the real need, whether the logic holds in real cases, whether there is a simpler way and where a newcomer gets stuck. It writes at most three notes and changes nothing; a rule nobody decided comes back to you as a question. `/sensei:ship pr` goes on to the push and the pull request. If you have your own command for that, set it as `publish` in `.sensei/config.json` and ship hands over to it.
 
 When Claude looks at your running app, it only opens, filters and scrolls: real records are read-only.
 

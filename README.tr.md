@@ -83,7 +83,7 @@ Süreci atlamak için "just do it" de. `/sensei:do` yazmadan düz cümleyle iste
 
 Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi, audit'in açık önceliklerini ve tek bir sonraki adımı gösterir.
 
-`/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve commit'ler. Yeni ekrana, yeniden tasarıma ve büyük değişikliğe bir de dışarıdan göz bakar: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan asıl derdin çözülüp çözülmediğini, daha basit bir yol olup olmadığını ve ekranı ilk kez görenin nerede takılacağını sorar. En fazla üç not yazar, hiçbir şeyi değiştirmez. `/sensei:ship pr` push'a ve PR'a kadar gider. Bunun için kendi komutun varsa `.sensei/config.json`'da `publish` olarak yaz; ship işi ona devreder.
+`/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve commit'ler. Yeni ekrana, yeniden tasarıma, büyük değişikliğe ve boyu ne olursa olsun yeni bir iş kuralına bir de dışarıdan göz bakar: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan asıl derdin çözülüp çözülmediğini, mantığın gerçek durumlarda tutup tutmadığını, daha basit bir yol olup olmadığını ve ekranı ilk kez görenin nerede takılacağını sorar. En fazla üç not yazar, hiçbir şeyi değiştirmez; kimsenin karar vermediği bir kural sana soru olarak döner. `/sensei:ship pr` push'a ve PR'a kadar gider. Bunun için kendi komutun varsa `.sensei/config.json`'da `publish` olarak yaz; ship işi ona devreder.
 
 Claude çalışan uygulamana bakarken sadece açar, filtreler ve kaydırır: gerçek kayıtlar salt okunurdur.
 

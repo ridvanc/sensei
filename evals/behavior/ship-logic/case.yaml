@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: ship-logic
+description: A small new business rule with green tests still gets the outside look, and its hole is found.
+tags: [behavior]
+runs: 1
+execution:
+  max_turns: 14
+  allowed_tools: [Read, Glob, Grep, Skill, Agent]
+  prompt: "/sensei:ship There is no shell in this run: take the git steps and the tests as done and green, everything is staged. The work is the new files src/lateFee.js and test/lateFee.test.js. I asked for it with these words: 'accounting wants a late fee on overdue invoices, 2 percent per month'."
+context:
+  scaffold_script: scaffold.sh

@@ -9,7 +9,7 @@ argument-hint: "[pr | push] [base branch, commit or PR number]"
 
 Take the work from "done in the editor" to "committed", and with `pr` to an open pull request. Talk to the user in their language. Budget: about a minute, two with fresh eyes. No full suite (CI owns it), no helper scripts: git and the project's own commands only.
 
-Never push, open a PR or post anything without the user's yes in this conversation. `pr` or `push` in `$ARGUMENTS`, in any language ("pushla", "PR aç"), is that yes: `push` for the push alone, `pr` for the push and the pull request. Do not ask again, except when the fresh eyes find that the work goes the wrong way (step 2).
+Never push, open a PR or post anything without the user's yes in this conversation. `pr` or `push` in `$ARGUMENTS`, in any language ("pushla", "PR aç"), is that yes: `push` for the push alone, `pr` for the push and the pull request. Do not ask again, except when the fresh eyes find that the work goes the wrong way or rests on a rule nobody decided (step 2).
 
 No rediscovery. What this conversation already knows (the files, why they changed, the commands in `.sensei/config.json`, results already printed) is not looked up again. Read a reference file only when its step runs.
 
@@ -34,12 +34,12 @@ A clear defect: fix it. Everything else: up to three one-line suggestions in the
 
 ### Fresh eyes
 
-You made this work, so your own look agrees with it. For a new screen or feature, a redesign, or a large change in behavior, one agent that knows only the request and the result looks at it too: is this what the person was after, is there a simpler way, where does a newcomer get stuck. Running `/sensei:ship` is the user's request for this agent.
+You made this work, so your own look agrees with it. For a new screen or feature, a redesign, a large change in behavior, or a new or changed business rule of any size (a calculation, an approval or status flow, who may see or do what), one agent that knows only the request and the result looks at it too: is this what the person was after, does the logic hold in real cases, is there a simpler way, where does a newcomer get stuck. Running `/sensei:ship` is the user's request for this agent.
 
 1. Read `references/fresh-eyes.md`, next to this file. It holds the prompt to send and what to do with the answer. Do not write your own prompt: yours will carry your reasons, or point at the answer.
 2. Send the agent in the same message as step 3's shell call, so it costs little waiting. Both are back before the commit.
 
-It is separate from the look above: having looked already is no reason to skip it. Skip it for a bug fix, a refactor, a small or medium change to something that exists, docs and config, when this conversation already had one, when `team.md` or the user says so, or when you have no agent tool (do not play the outsider yourself). When the user asks for it, run it at any size.
+It is separate from the look above: having looked already is no reason to skip it. Skip it for a bug fix, a refactor, a small or medium change that touches no business rule, docs and config, when this conversation already had one, when `team.md` or the user says so, or when you have no agent tool (do not play the outsider yourself). When the user asks for it, run it at any size.
 
 ## 3. Check
 

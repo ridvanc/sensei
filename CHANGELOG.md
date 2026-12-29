@@ -1,5 +1,10 @@
 # Changelog
 
+**0.16.1**: the fresh eyes look at the logic first.
+- The outside agent walks one ordinary and two awkward cases with real values through the work and says where the answer is wrong, unfair or decided by nobody. Wrong logic comes before looks.
+- It also runs for a new or changed business rule of any size (a calculation, an approval or status flow, who may see or do what). 0.16.0 skipped these as small.
+- A rule nobody decided is put to the user as a question with the case and its result today; ship no longer picks one and changes the code.
+
 **0.16.0**: fresh eyes before the commit.
 - `/sensei:ship` has a new screen, a redesign or a large change looked at by an agent that did not do the work. It gets the request word for word and the result, not the reasons, and answers three questions: does this solve what the person was after, is there a simpler way or something in the product that already does it, where does a newcomer get stuck.
 - At most three notes, no scores and no second round (the old `critic` scored and polished in rounds, and was removed for that cost). It runs next to the tests. Bug fixes, refactors and small or medium changes skip it; ask for it to get it at any size.
