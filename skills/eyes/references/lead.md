@@ -70,7 +70,17 @@ Close in at most eight lines: why it was missed, the lines written, the places f
 
 ## Starting from nothing
 
-Three ways to fill an empty list. Start with the first, it needs nothing from anybody; offer the others when it finds little.
+Four ways to fill an empty list. Remarks the user remembers come before all of them (steps 2 and 3). In setup start with the starter list, it takes a minute; when the user asks to learn how their lead looks at things, start with the lead's own commits. Offer the others when that finds little.
+
+**The starter list.** Five questions a manager asked of real screens, for a product with a user interface. Show them, let the user strike what does not fit, sharpen each `Look` with a name from this repo when you know one, and write the rest with `From: starter list`:
+
+- Can the person see on the screen that the job is finished: what is not shown, what is empty, what has to be fixed? When: builders, editors, set-up screens, lists somebody has to complete. Look: real records, their empty and wrong values.
+- Does it work with fewer movements than the ones the request names? When: choosing, ordering, adding, moving. Look: drag, dialogs, extra Add or Preview buttons.
+- Does every item in a list say where it is used right now? When: picking things for more than one place. Look: the place each item is assigned to.
+- Is the result shown at once with a real record, and does it say what happens to the empty values? When: templates, layouts, documents, exports. Look: the most incomplete record.
+- Does the screen say in one sentence what a choice causes elsewhere, before it happens? When: moving, replacing, removing, sharing between pages. Look: what else changes with the same click.
+
+A repo without screens skips it.
 
 **From what they changed after the team was done.** `GATE follow-ups "<name or email>"` lists the lead's commits on files somebody else had touched in the 30 days before, each with that earlier commit. That gap is the difference between finished and right. Pick at most eight whose subject sounds like changed behavior, not a rename or a version bump, and read each pair: `git show <earlier>` and `git show <lead's> -- <files>`. For each, one question: what did they see that the earlier work did not? Several commits with the same answer are the best find: that is what the team misses as a habit.
 
@@ -85,4 +95,4 @@ Three ways to fill an empty list. Start with the first, it needs nothing from an
 > 4. When our part is done, who works with the result next, and what do they need?
 > 5. What went wrong with a customer once that must never happen again?
 
-Whatever the source, turn it into at most eight lines as in step 3, the ones that would have caught most first, show them with the case behind each, and write the ones the user picks: you read intentions out of a diff here, and the user knows which are right.
+From commits, reviews or the lead's answer: turn it into at most eight lines as in step 3, the ones that would have caught most first, show them with the case behind each, and write the ones the user picks: you read intentions out of a diff here, and the user knows which are right.

@@ -22,7 +22,7 @@ In a code block, so the columns line up. ✅ for present, ⚠️ for missing.
 Then the three commands, one line each, in the user's language:
 
 - `/sensei:setup`: once per repo. Profile, commands, project map, audit.
-- `/sensei:do <what you want>`: any work. Bug, feature, screen, change, refactor, question, or something your lead saw and you did not.
+- `/sensei:do <what you want>`: any work. Bug, feature, screen, change, refactor, question, or what your lead saw and you did not: paste the remark.
 - `/sensei:ship`: finish. A look, the work's tests, commit, PR description on request.
 
 ## 3. Next step
@@ -33,7 +33,7 @@ Exactly one, the first that applies, with the reason in one line:
 1. No `.sensei/config.json`: `/sensei:setup`.
 2. No profile: `/sensei:setup profile`.
 3. Uncommitted work: `/sensei:ship`.
-4. No map: `/sensei:setup map` (~1 min).
-5. No `lead.md`: `/sensei:do learn how my lead looks at things` (the questions the lead asks, so they are asked before the work).
+4. No `lead.md`: `/sensei:setup lead` (the questions the lead asks, so they are asked before the work).
+5. No map: `/sensei:setup map` (~1 min).
 6. No audit, or one older than 30 days: `/sensei:do audit this repo`. An open priority: name the first one.
 7. Otherwise: "Describe your next task: `/sensei:do <what you want>`."

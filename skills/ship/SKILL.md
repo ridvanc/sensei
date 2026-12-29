@@ -69,4 +69,4 @@ Only with the user's yes; without one, end step 6 with that single question.
 
 ## 6. Close
 
-The commit hash and branch, or the pull request link, per repo; the checks that ran; at most three suggestions in all, one or two short sentences each, the notes of the fresh eyes first and marked as theirs ("Fresh eyes: nothing to add" when there were none). Nothing more.
+The commit hash and branch, or the pull request link, per repo; the checks that ran; at most three suggestions in all, one or two short sentences each, the notes of the fresh eyes first and marked as theirs ("Fresh eyes: nothing to add" when there were none). With a pull request, one line more: "A review remark about something we should have seen? Paste it to `/sensei:do`, it becomes a question for next time." Nothing more.

@@ -13,9 +13,9 @@ sensei, Claude Code için üç komuttur: repo başına bir kez `setup`, her iş 
 
 Dürüst haliyle ne olduğu: Claude'un nasıl çalıştığını belirleyen Markdown talimatları ve skill'lerin çağırdığı küçük bir Python yardımcısı. **Hiç hook çalıştırmaz.** Komutlar arasında işi kendiliğinden kontrol eden ya da bir commit'i durduran bir şey yok. Kalite, Claude'un izlediği akıştan gelir: düzeltmeden önce kırmızı bir test, işin kendi testleri ve typecheck'in sonda bir kez koşması, gerçek ekrana bir bakış ve commit'ten önce kısa bir review. Geniş test koşusu CI'ın işi.
 
+- **Müdürünün işe nasıl baktığını öğrenir, sana da öğretir.** İşin kalbi bu. Her "bunu niye görmediniz?" `.sensei/lead.md`'de bir soruya dönüşür ve uyduğu bir sonraki işten önce sorulur. Koç sana sadece cevabı değil soruyu verir, sen onu ilk soran olana kadar.
 - **Tek giriş noktası.** `/sensei:do` ne dediğini okur ve akışı seçer: fix, yeni ekran, değişiklik, redesign, polish, refactor, kural, audit ya da doğrudan düzenleme.
 - **İsteğin söylemediğini görür.** Claude işe başlarken kimsenin söylemediğini söyler: kısmen ödenmiş fatura, başka rakam gösteren ekstre, sadece yazılım için duran buton. İş bitince, o işi yapmamış bir ajan sonuca dışarıdan bakar.
-- **Müdürünün işe nasıl baktığını öğrenir, sana da öğretir.** Her "bunu niye görmediniz?" `.sensei/lead.md`'de bir soruya dönüşür ve bir sonraki işe sorulur. Koç sana sadece cevabı değil soruyu verir, sen onu ilk soran olana kadar.
 - **Sadece çalışan değil, kullanılan ekranlar.** Kullanıcının işini anlatan bir brief, ürünün kendi bileşenleri, her durumun kurulması ve gerçek ekrana bir bakış.
 - **Tek ekip, tek Claude.** Ekip kuralları, proje haritası ve UX kalıpları commit'lenen `.sensei/` içinde durur; her geliştiricinin Claude'u aynı şekilde çalışır.
 - **Az token, az tur.** İş yapılırken hiçbir şey koşmaz; kontroller sonda tek shell çağrısında bir kez koşar. Oturum başına sabit maliyetin 700 token'ın altında kaldığı CI'da kontrol edilir.
@@ -52,12 +52,12 @@ Yerel bir klondan: `claude --plugin-dir /path/to/sensei` (sadece o oturum için)
 Repo başına bir kez, yaklaşık beş dakika:
 
 1. **Profil** (ilk seferde): rolün, AI'ı nasıl kullandığın, hedeflerin, koç modu.
-2. **Komutlar**: sensei build ve test-files komutlarını tahmin eder, sen tek seferde onaylarsın. `.sensei/config.json`'a yazılır.
-3. **Ekip kuralları**, varsa, `.sensei/team.md`'ye.
-4. **Temizlik**: eski bir sensei'nin kurduklarını kaldırır (bkz. [0.12 ve öncesinden geçiş](#012-ve-öncesinden-geçiş)).
-5. CLAUDE.md ve `.claude/` için **hızlı checkup**.
-6. **UI haritası** ve **proje haritası**: ürünün bileşenleri ve altın ekran, her iş türü için bir referans dosya.
-7. **Müdürünün soruları**, istersen şimdi: ekibin işini düzelttiği commit'lerden, review yorumlarından ya da ona göndereceğin beş sorudan.
+2. **Müdürünün soruları**: aklında kalan iki üç söz ("bunu niye görmediniz") ilk sorulara dönüşür. Aklına gelmiyorsa beş soruluk hazır liste, müdürünün git'teki düzeltmeleri, review yorumları ya da ona göndereceğin bir mesaj.
+3. **Komutlar**: sensei build ve test-files komutlarını tahmin eder, sen tek seferde onaylarsın. `.sensei/config.json`'a yazılır.
+4. **Ekip kuralları**, varsa, `.sensei/team.md`'ye.
+5. **Temizlik**: eski bir sensei'nin kurduklarını kaldırır (bkz. [0.12 ve öncesinden geçiş](#012-ve-öncesinden-geçiş)).
+6. CLAUDE.md ve `.claude/` için **hızlı checkup**.
+7. **UI haritası** ve **proje haritası**: ürünün bileşenleri ve altın ekran, her iş türü için bir referans dosya.
 8. Mühendislik kalitesi ve AI'a hazırlık **audit**'i, istersen şimdi.
 
 `/sensei:setup <bölüm>` tek bir bölümü yeniden çalıştırır: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`, `audit`.
@@ -99,7 +99,7 @@ Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi, 
 2. **Ekranda** işi bir kez kullanıcısı gibi baştan sona yapar; sadece yazılım için duran her tıklamayı, beklemeyi ve ikinci yeri çıkarır. Preview butonu, eli takip eden bir sonuca dönüşür.
 3. **Sonda** *dışarıdan göz*: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan. Asıl dert çözülmüş mü, mantık tuhaf durumlarda da tutuyor mu, aynı veriyi başka kim kullanıyor? En fazla üç not. Hatalar düzeltilir; kimsenin karar vermediği bir kural, iş birimine olduğu gibi gönderebileceğin bir soru olarak döner. Cevabın `.sensei/lead.md`'de kalır, bir daha sorulmaz. Tek dosyada birkaç satır, refactor ya da kendi testi olan küçük bir düzeltme, iş kuralı değişmiyorsa bu bakışa girmez.
 
-Sadece müdürünün bildiği şey bir kez içeri girmek zorunda. Her sözünü Claude'a söyle ("müdürüm eskiler ne olacak dedi") ya da `/sensei:setup lead` ile başla. Koç modu `deep` iken Claude kendi listesini göstermeden önce *senin* ne gördüğünü sorar.
+Sadece müdürünün bildiği şey bir kez içeri girmek zorunda. Her sözünü `/sensei:do`'ya yapıştır ("müdürüm eskiler ne olacak dedi"); listeyi `/sensei:setup lead` başlatır. Değerin nerede olduğunu küçük bir denememiz gösterdi: aynı yeni ekranda, müdürün beş sorusunu bilen iki sürüm bunların 4,5'ini karşıladı, bilmeyen 2'sini. Her biri tek koşuydu ve aynı soruları taşıyan bir CLAUDE.md sensei kadar puan aldı. İşi sorular yapıyor; sensei onları toplamak ve sormak için var. Koç modu `deep` iken Claude kendi listesini göstermeden önce *senin* ne gördüğünü sorar.
 
 Daha çok görmek süre ve token ister: test koşularımızda orta boy bir iş yaklaşık 15 saniye uzadı ve maliyeti yaklaşık yarısı kadar arttı. Dışarıdan bakış testlerinle aynı anda koşar; testler yavaşsa onu neredeyse hiç beklemezsin. "just do it" hepsini atlar.
 

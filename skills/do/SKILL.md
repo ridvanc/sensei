@@ -2,7 +2,7 @@
 name: do
 description: Any piece of work in your own words - bug, feature, new screen, change, refactor, audit, question. With no words, shows status and the next step.
 disable-model-invocation: true
-argument-hint: "<what you want, or what's wrong>"
+argument-hint: "<what you want, what's wrong, or what your lead said>"
 ---
 
 # Do
@@ -112,4 +112,5 @@ Do not start another flow unasked. At most fifteen lines and about 200 words in 
 - when the request quotes someone else and a question is theirs to answer, that question, ready to send;
 - one coach note, unless the coach mode is `off`: when the wider view or the fresh eyes found something the user had not said, the question that would have found it, in words that fit any task: "sensei › Ask first next time: <question>". Otherwise none, except for something clearly worth a habit (the same manual work three times, a cause left patched): "sensei › <observation>. <next step>." With a profile, the call that reads the test output also appends to `~/.claude/sensei/journal.md` who saw the points first, in true counts: `YYYY-MM-DD | <repo> | seen | you N · sensei N · lead N | <question>`;
 - a correction of how you work that fits everyone here: "Make it a team rule? → `<one line>`", added only on yes. A remark of the lead or a customer that came in on the way: its question goes to `lead.md` (`../eyes/references/lead.md`, steps 2 and 3); name the line;
+- without a question in `.sensei/lead.md`, after work with a wider view, once per conversation: "When your lead sees something here that we missed, paste it to `/sensei:do`: it is asked next time before the work";
 - the next step: "`/sensei:ship` to commit, `/sensei:ship pr` to go on to the pull request." Without a `.sensei/config.json` instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." With a config but no `project.md`, add once: "`/sensei:setup map` writes the project map (~1 min)."

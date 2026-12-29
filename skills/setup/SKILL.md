@@ -7,13 +7,13 @@ argument-hint: "[profile | commands | cleanup | ui | map | lead | audit]"
 
 # Setup
 
-Run once per repo, about 5 minutes of the user's time. `/sensei:do` and `/sensei:ship` read what this writes, so nothing is rediscovered in later sessions. sensei runs no hooks: nothing runs between commands.
+Run once per repo, about 5 minutes of the user's time. `/sensei:do` and `/sensei:ship` read what this writes, so nothing is rediscovered in later sessions, and the lead's questions are asked of every piece of work. sensei runs no hooks: nothing runs between commands.
 
 Talk to the user in their language. Write files in English. The user is a mid or senior developer: no basics.
 
 `GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
-With an argument, run only that part: `profile` (step 1), `commands` (steps 2–3), `cleanup` (step 4), `ui` (step 5b), `map` (step 5c), `lead` (step 5d), `audit` (step 6).
+With an argument, run only that part: `profile` (step 1), `commands` (steps 2–3), `cleanup` (step 4), `ui` (step 5b), `map` (step 5c), `lead` (step 1b), `audit` (step 6).
 
 ## 0. Where are we
 
@@ -22,6 +22,17 @@ With an argument, run only that part: `profile` (step 1), `commands` (steps 2–
 ## 1. Profile
 
 If `~/.claude/sensei/profile.md` exists, say so in one line and move on. Otherwise follow `references/onboard.md` (interview, levels, profile file). Keep it to two short question batches.
+
+## 1b. The lead's questions
+
+The part of the setup that changes the work most: a question written here is asked before every piece of work it fits. Skip if `.sensei/lead.md` has questions, unless the user asked for `lead`.
+
+Ask one thing: "What did your lead, manager or a customer last say you should have seen? Two or three remarks in your own words are enough." Then follow `../eyes/references/lead.md`:
+
+- Remarks come: turn each into a question (its steps 2 and 3), write them and show them. Leave its step 4 for `/sensei:do`: setup changes no product code.
+- "Nothing comes to mind", or nobody plays that role: "Starting from nothing" there, the starter list first. A message the user sends to the lead can be answered days later; `/sensei:do` takes the answer then.
+
+The list never stays empty without the user having said no to the starter list. End with one line: "Whenever someone sees something you missed, paste it to `/sensei:do`."
 
 ## 2. Commands
 
@@ -62,10 +73,6 @@ If the repo has a user interface, follow `references/ui.md`: it writes `.sensei/
 
 Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one reference implementation per kind of file, the team's vocabulary, key dependencies and constraints. `do` and `ship` read it, so the codebase is understood once, not per task. Skip if it already exists and `GATE map --check` says `ok`.
 
-## 5d. The lead's questions
-
-Skip if `.sensei/lead.md` exists. Otherwise ask once: "Is there someone who usually sees what the rest of you missed: a lead, a manager, a product owner?" On yes, follow "Starting from nothing" in `../eyes/references/lead.md`: from their old review comments, or a five-question message the user sends them; the answer can come days later, `/sensei:do` takes it then. On no, one line: "Tell `/sensei:do` whenever someone sees something you missed; the list starts there."
-
 ## 6. Audit
 
 Ask: "Run the repo audit now? Two read-only agents, a few minutes." On yes, follow `references/audit.md`. On no, say `/sensei:do audit this repo` runs it later.
@@ -81,7 +88,7 @@ In a code block:
 🚀 Finish      <publish>, or commit only
 🖥️ Run         <url>, needs <what else>, or none
 🧭 Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
-👁️ Lead        <n> questions | message ready to send | none yet
+👁️ Lead        <n> questions | message ready to send | none, by choice
 🧹 Cleanup     <what was removed> | nothing to remove
 👉 Next        /sensei:do <your next task>
 ```

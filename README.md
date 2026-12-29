@@ -13,9 +13,9 @@ sensei is three commands for Claude Code: `setup` once per repo, `do` for any pi
 
 What it is, honestly: Markdown instructions that shape how Claude works, plus one small Python helper the skills call. **It runs no hooks.** Nothing checks the work on its own between commands, and nothing stops a commit. Quality comes from the workflow Claude follows: a failing test before a fix, the work's own tests and the typecheck run once at the end, one look at the real screen, and a short review before the commit. CI owns the wide test run.
 
+- **Learns how your lead looks at work, and passes it on.** This is the heart of it. Every "why didn't you see this?" becomes a question in `.sensei/lead.md`, asked before the next piece of work it fits. The coach gives you the question, not only the answer, until you ask it first.
 - **One entry point.** `/sensei:do` reads your words and picks the flow: fix, new screen, change, redesign, polish, refactor, rule, audit or a direct edit.
 - **Sees what the request leaves out.** Before it builds, Claude says what nobody mentioned: the partly paid invoice, the statement that shows another number, the button that is only there for the software. When it is done, an agent that did not do the work looks at it from outside.
-- **Learns how your lead looks at work, and passes it on.** Every "why didn't you see this?" becomes a question in `.sensei/lead.md`, asked of the next piece of work. The coach gives you the question, not only the answer, until you ask it first.
 - **Screens that get used, not just screens that work.** A brief that describes the user's job, the product's own components, every state built, and one look at the real screen.
 - **One team, one Claude.** Team rules, the project map and the UX patterns live in `.sensei/`, committed, so every developer's Claude works the same way.
 - **Light on tokens and turns.** Nothing runs while building; checks run once, in one shell call. The fixed cost per session is checked in CI to stay under 700 tokens.
@@ -52,12 +52,12 @@ From a local clone instead: `claude --plugin-dir /path/to/sensei` (active for th
 About five minutes, once per repo:
 
 1. **Profile** (first time anywhere): your role, how you use AI, your goals, the coach mode.
-2. **Commands**: sensei guesses the build and test-files commands; you confirm them in one batch. They go to `.sensei/config.json`.
-3. **Team rules**, if you have any, to `.sensei/team.md`.
-4. **Cleanup** of what an older sensei installed (see [Upgrading from 0.12 or older](#upgrading-from-012-or-older)).
-5. **Quick checkup** of CLAUDE.md and `.claude/`.
-6. **UI map** and **project map**: the product's components and golden screen, and one reference file per kind of work.
-7. **Your lead's questions**, if you want them now: from the commits where someone corrected the team's work, from review comments, or from five questions you send them.
+2. **Your lead's questions**: two or three remarks you remember ("why didn't you see…") become the first questions. Nothing comes to mind? A starter list of five, your lead's own corrections in git, review comments, or a message you send them.
+3. **Commands**: sensei guesses the build and test-files commands; you confirm them in one batch. They go to `.sensei/config.json`.
+4. **Team rules**, if you have any, to `.sensei/team.md`.
+5. **Cleanup** of what an older sensei installed (see [Upgrading from 0.12 or older](#upgrading-from-012-or-older)).
+6. **Quick checkup** of CLAUDE.md and `.claude/`.
+7. **UI map** and **project map**: the product's components and golden screen, and one reference file per kind of work.
 8. **Audit** of engineering quality and AI-readiness, if you want it now.
 
 `/sensei:setup <part>` reruns one part: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`, `audit`.
@@ -99,7 +99,7 @@ The business asks for something, you solve the ticket, and your lead asks why no
 2. **On a screen**, it goes through the job once as its user and takes out every click, wait and second place that is only there for the software. A Preview button becomes a result that follows the hand.
 3. **At the end**, *fresh eyes*: an agent that knows only your request and the result, not the reasons. Does it solve the real need, does the logic hold in awkward cases, what else uses the same data? At most three notes. Defects are fixed, a rule nobody decided comes back as a question you can send to the business as it is. Your answer is kept in `.sensei/lead.md` and not asked again. A few lines in one file, a refactor, or a small fix with its own test goes without this look, unless a business rule changes.
 
-What only your lead knows has to come in once. Tell Claude each remark ("my lead asked what happens to the old ones"), or start with `/sensei:setup lead`. With the coach mode `deep`, Claude asks what *you* see before it shows its own list.
+What only your lead knows has to come in once. Paste each remark to `/sensei:do` ("my lead asked what happens to the old ones"); `/sensei:setup lead` starts the list. A small trial of ours says where the value is: on the same new screen, the two versions that had the lead's five questions met 4.5 of them, the one without met 2. One run each, and a CLAUDE.md with the same questions scored as high as sensei. The questions do the work; sensei is there to collect them and to ask them. With the coach mode `deep`, Claude asks what *you* see before it shows its own list.
 
 Seeing more costs time and tokens: in our test runs a medium change took about 15 seconds longer and cost about half as much again. The outside look runs next to your tests, so with slow tests you hardly wait for it. "just do it" skips all of it.
 

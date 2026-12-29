@@ -1,5 +1,12 @@
 # Changelog
 
+**0.18.0**: the lead's questions come first.
+- **Setup starts with them.** Right after the profile it asks for two or three remarks of your lead, manager or a customer and turns them into the first questions in `.sensei/lead.md`. Until now this was a late, optional step and the list could stay empty.
+- **A starter list** of five questions for products with screens, for when nothing comes to mind: is it visible when the job is done, can it take fewer movements, where is each item used, how does it look with a real incomplete record, what does a choice cause elsewhere.
+- **The remark is asked for when it is likely to come**: in the close of `do` while the list is empty, and in the close of `ship` when a pull request opens. `/sensei:do` with no words puts the list before the project map.
+- Why: a small trial on one new screen, with Sonnet, one run each. With the lead's five questions, sensei and a CLAUDE.md both met 4.5 of 5; Claude without them met 2.
+- The evals were not run for this version.
+
 **0.17.2**: `do` reads less and takes fewer rounds.
 - `skills/do/SKILL.md` is a quarter shorter, and the recipe for the outside look a sixth. The rule flow has its own file, and the one-line coach note no longer needs the whole coach file. Medium work loads about a third less instruction text.
 - The last edits, the tests and the outside look go out in one message, and files that will be edited are opened once instead of twice.
