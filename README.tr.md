@@ -14,7 +14,7 @@ sensei, Claude Code için üç komuttur: repo başına bir kez `setup`, her iş 
 Dürüst haliyle ne olduğu: Claude'un nasıl çalıştığını belirleyen Markdown talimatları ve skill'lerin çağırdığı küçük bir Python yardımcısı. **Hiç hook çalıştırmaz.** Komutlar arasında işi kendiliğinden kontrol eden ya da bir commit'i durduran bir şey yok. Kalite, Claude'un izlediği akıştan gelir: düzeltmeden önce kırmızı bir test, işin kendi testleri ve typecheck'in sonda bir kez koşması, gerçek ekrana bir bakış ve commit'ten önce kısa bir review. Geniş test koşusu CI'ın işi.
 
 - **Müdürünün işe nasıl baktığını öğrenir, sana da öğretir.** İşin kalbi bu. Her "bunu niye görmediniz?" `.sensei/lead.md`'de bir soruya dönüşür ve uyduğu bir sonraki işten önce sorulur. Koç sana sadece cevabı değil soruyu verir, sen onu ilk soran olana kadar.
-- **Tek giriş noktası.** `/sensei:do` ne dediğini okur ve akışı seçer: fix, yeni ekran, değişiklik, redesign, polish, refactor, kural, audit ya da doğrudan düzenleme.
+- **Tek giriş noktası.** `/sensei:do` ne dediğini okur ve akışı seçer: fix, yeni ekran, değişiklik, redesign, polish, refactor, kural ya da doğrudan düzenleme.
 - **İsteğin söylemediğini görür.** Claude işe başlarken kimsenin söylemediğini söyler: kısmen ödenmiş fatura, başka rakam gösteren ekstre, sadece yazılım için duran buton. İş bitince, o işi yapmamış bir ajan sonuca dışarıdan bakar.
 - **Sadece çalışan değil, kullanılan ekranlar.** Kullanıcının işini anlatan bir brief, ürünün kendi bileşenleri, her durumun kurulması ve gerçek ekrana bir bakış.
 - **Tek ekip, tek Claude.** Ekip kuralları, proje haritası ve UX kalıpları commit'lenen `.sensei/` içinde durur; her geliştiricinin Claude'u aynı şekilde çalışır.
@@ -25,7 +25,6 @@ Dürüst haliyle ne olduğu: Claude'un nasıl çalıştığını belirleyen Mark
 - Plugin desteği olan Claude Code: terminal, IDE eklentileri ya da masaüstü uygulaması.
 - git.
 - python3 (3.8 ya da üstü), `/sensei:setup` ve `learn` akışı için.
-- Projede Node ve Playwright, sadece look script'i için. Bunlar yoksa Claude ekrana başka bir yolla bakar ya da ekranın görülmediğini söyler.
 
 ## Kurulum
 
@@ -56,11 +55,9 @@ Repo başına bir kez, yaklaşık beş dakika:
 3. **Komutlar**: sensei build ve test-files komutlarını tahmin eder, sen tek seferde onaylarsın. `.sensei/config.json`'a yazılır.
 4. **Ekip kuralları**, varsa, `.sensei/team.md`'ye.
 5. **Temizlik**: eski bir sensei'nin kurduklarını kaldırır (bkz. [0.12 ve öncesinden geçiş](#012-ve-öncesinden-geçiş)).
-6. CLAUDE.md ve `.claude/` için **hızlı checkup**.
-7. **UI haritası** ve **proje haritası**: ürünün bileşenleri ve altın ekran, her iş türü için bir referans dosya.
-8. Mühendislik kalitesi ve AI'a hazırlık **audit**'i, istersen şimdi.
+6. **UI haritası** ve **proje haritası**: ürünün bileşenleri ve altın ekran, her iş türü için bir referans dosya.
 
-`/sensei:setup <bölüm>` tek bir bölümü yeniden çalıştırır: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`, `audit`.
+`/sensei:setup <bölüm>` tek bir bölümü yeniden çalıştırır: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`.
 
 ## Günlük kullanım
 
@@ -81,13 +78,12 @@ Repo başına bir kez, yaklaşık beş dakika:
 | "müdürüm niye görmediniz dedi", "müdürüm işlere nasıl bakıyor öğren" | **lead**: sözün arkasındaki soru `.sensei/lead.md`'ye yazılır, bug düzeltilir, aynı boşluğun olduğu en fazla üç yer listelenir |
 | "neyi kaçırdım", "buna dışarıdan bak" | bir değişikliğe, plana, PR'a ya da fikre **dışarıdan göz** |
 | "müdürüme ne kadar yakınım" | açık noktaları ilk kim gördü: sen, sensei ya da müdürün; bugün ve iki ay önce |
-| "refactor…", "worktree'leri birleştir" | **refactor**, **integrate** |
-| "önce neyi düzelteyim", "hook'um tetiklenmiyor" | **audit**, Claude kurulumunun **checkup**'ı |
+| "refactor…" | **refactor**: önce davranış sabitlenir |
 | küçük her şey | **direct**, tören yok |
 
 Süreci atlamak için "just do it" de. `/sensei:do` yazmadan düz cümleyle istersen Claude gizli `craft` ve `fix` skill'lerini kendisi yükler.
 
-Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi, audit'in açık önceliklerini ve tek bir sonraki adımı gösterir.
+Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi ve tek bir sonraki adımı gösterir.
 
 `/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve commit'ler. Dışarıdan bakılmamış bir iş varsa ona burada bakılır. `/sensei:ship pr` push'a ve PR'a kadar gider. Bunun için kendi komutun varsa `.sensei/config.json`'da `publish` olarak yaz; ship işi ona devreder.
 
@@ -118,8 +114,6 @@ Claude çalışan uygulamana bakarken sadece açar, filtreler ve kaydırır: ger
 | `.sensei/project.md` | Proje haritası: katmanlar, referans dosyalar, sözlük, kısıtlar | **Evet** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI yapı taşları ve altın ekran | **Evet** |
 | `.sensei/defects.md` | Kaçan bug'lar ve her birine eklenen koruma | **Evet** |
-| `.sensei/look/` | Look spec'leri (commit'lenir) ve ekran görüntüleri (ignore) | Sadece spec'ler |
-| `.sensei/audit.md` | Son audit | İsteğe bağlı |
 
 ## Ekiple kullanmak
 

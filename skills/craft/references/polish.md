@@ -51,4 +51,4 @@ When fixing:
 ## 5. Close
 
 - Offer to save any principle that came up repeatedly to `.sensei/taste.md`.
-- One line on the habit behind the biggest gap, for example: "Most gaps trace back to a data-shaped request. Next time, start with a brief." (Track F)
+- One line on the habit behind the biggest gap, for example: "Most gaps trace back to a data-shaped request. Next time, start with a brief."

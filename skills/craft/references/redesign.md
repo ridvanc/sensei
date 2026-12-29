@@ -69,4 +69,4 @@ Order, showing the result after each step:
 
 ## 7. Close
 
-One line on the habit behind the original design, for example: "The first version was built from the data model. Starting the next screen with a brief avoids the redesign. (Track F)"
+One line on the habit behind the original design, for example: "The first version was built from the data model. Starting the next screen with a brief avoids the redesign."

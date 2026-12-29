@@ -4,7 +4,7 @@
 
 ## 1. Gather
 
-In one shell call: `git status --short`, the branch, and which of these exist: `.sensei/config.json`, `.sensei/project.md`, `.sensei/team.md`, `.sensei/lead.md`, `.sensei/taste.md`, `.sensei/audit.md`, `~/.claude/sensei/profile.md`. Also whether `$(git rev-parse --git-path hooks)/pre-commit` or `prepare-commit-msg` holds `# sensei-gate`, or `~/.claude/settings.json` holds `sensei/statusline.py`: leftovers of an older sensei. Read the first lines of `audit.md` for its date and the open priorities (`[ ]`), the coach mode from the profile's frontmatter, and the `seen` lines of the last 30 days in `~/.claude/sensei/journal.md`.
+In one shell call: `git status --short`, the branch, and which of these exist: `.sensei/config.json`, `.sensei/project.md`, `.sensei/team.md`, `.sensei/lead.md`, `.sensei/taste.md`, `~/.claude/sensei/profile.md`. Also whether `$(git rev-parse --git-path hooks)/pre-commit` or `prepare-commit-msg` holds `# sensei-gate`, or `~/.claude/settings.json` holds `sensei/statusline.py`: leftovers of an older sensei. Read the coach mode from the profile's frontmatter, and the `seen` lines of the last 30 days in `~/.claude/sensei/journal.md`.
 
 ## 2. Show
 
@@ -16,12 +16,11 @@ In a code block, so the columns line up. ✅ for present, ⚠️ for missing.
 👤 Profile   ✅ <coach mode> | ⚠️ none
 ✏️ Changes   <how many uncommitted files, or ✅ clean>
 👁️ Seen first  you <n> · sensei <n> · lead <n> (30 days) | leave the line out when there are none
-🔍 Audit     <date> · <open priorities> open | ⚠️ none
 ```
 
 Then the three commands, one line each, in the user's language:
 
-- `/sensei:setup`: once per repo. Profile, commands, project map, audit.
+- `/sensei:setup`: once per repo. Profile, commands, the lead's questions, project map.
 - `/sensei:do <what you want>`: any work. Bug, feature, screen, change, refactor, question, or what your lead saw and you did not: paste the remark.
 - `/sensei:ship`: finish. A look, the work's tests, commit, PR description on request.
 
@@ -35,5 +34,4 @@ Exactly one, the first that applies, with the reason in one line:
 3. Uncommitted work: `/sensei:ship`.
 4. No `lead.md`: `/sensei:setup lead` (the questions the lead asks, so they are asked before the work).
 5. No map: `/sensei:setup map` (~1 min).
-6. No audit, or one older than 30 days: `/sensei:do audit this repo`. An open priority: name the first one.
-7. Otherwise: "Describe your next task: `/sensei:do <what you want>`."
+6. Otherwise: "Describe your next task: `/sensei:do <what you want>`."

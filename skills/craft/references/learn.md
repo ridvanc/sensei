@@ -13,7 +13,7 @@ Accept any mix of: a person's name or email, a file or folder, a branch or PR, a
 For a person, run `GATE learn-from "<name or email>"` (`--since 12.months` for a quieter author). It lists the files they touched most, still in the tree, grouped by kind, and their recent commits. If it finds no commits, it lists the authors of that period: ask which one. Show the user the top components and files of each kind in one batch, with your pick of the 3–5 best marked, and let them correct it. Read only the confirmed files.
 
 - Code: read the screen and the components it uses. For a branch or PR, read only its diff and the files it touches.
-- Running app: if `.sensei/ui.md` has run steps and the screen is reachable, take screenshots of its main states with the look script.
+- Running app: if `.sensei/ui.md` has run steps and the screen is reachable, look at its main states with a browser tool.
 - If the screen lives in another repo, read it there; patterns are about behavior, not about one codebase.
 
 ## 2. Find the ease

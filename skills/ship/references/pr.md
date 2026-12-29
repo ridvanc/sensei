@@ -11,4 +11,4 @@ Write it once, ready to send or paste, in the language of the repo's recent pull
 <before and after, needed if UI changed>
 ```
 
-Keep it short: a reviewer reads it in under a minute. If UI changed, list the screenshots in `.sensei/look/<screen>/` (one per state), and ask the user to drag the images into the PR; without them, say which screens to open.
+Keep it short: a reviewer reads it in under a minute. If UI changed, say which screens to open, and ask the user to add a screenshot of each when the work left none.

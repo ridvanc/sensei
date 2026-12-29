@@ -1,6 +1,6 @@
 ---
 name: do
-description: Any piece of work in your own words - bug, feature, new screen, change, refactor, audit, question. With no words, shows status and the next step.
+description: Any piece of work in your own words - bug, feature, new screen, change, refactor, question. With no words, shows status and the next step.
 disable-model-invocation: true
 argument-hint: "<what you want, what's wrong, or what your lead said>"
 ---
@@ -47,15 +47,12 @@ First row that fits.
 | Something the lead, a manager or a customer saw and the team did not, also when it is a bug | "my lead asked why we didn't see…", "how did nobody notice", a pasted review comment, "learn how my lead looks at things" | **lead**: `../eyes/references/lead.md`; it writes the question down and hands a bug on to fix itself |
 | An answer, not a change | "why is this here", "who changed it", "how does it work", "what could be done", "is he right?", "no code" | **ask**: `references/ask.md` |
 | Something broken, also "it used to work" | error, stack trace, "doesn't work", "wrong value" | **fix**: `../fix/SKILL.md` |
-| A screen or user-facing feature | new: "add a page"; change: "add a column to…", "crowded", "group these"; redesign: "I don't like", "redo", "confusing"; polish: "make it nicer"; learn: "as easy as X's screen"; compare: two screenshots, "why is theirs better" | **craft** and its mode: `../craft/SKILL.md`, always read before the first edit |
+| A screen or user-facing feature | new: "add a page"; change: "add a column to…", "crowded", "group these"; redesign: "I don't like", "redo", "confusing"; polish: "make it nicer"; learn: "as easy as X's screen", "why is theirs better" | **craft** and its mode: `../craft/SKILL.md`, always read before the first edit |
 | An outside look | "what did I miss", "look at this from outside", "what would my lead say", on a change, a plan, someone's PR or an idea | **eyes**: `../eyes/references/fresh-eyes.md` |
 | Shipping | "review", "ready to merge?", "commit", "PR" | **ship**: tell them to run `/sensei:ship` |
-| Repo health | "what should I fix first", "is this repo AI-ready" | **audit**: `../setup/references/audit.md` |
-| Claude Code setup | CLAUDE.md, hooks, permissions, skills, MCP | **checkup**: `../setup/references/checkup.md` |
-| The user themself | "my profile", "my level"; "coach mode", "how close am I to my lead" | `../setup/references/onboard.md`; **coach**: `references/coach.md` |
+| The user themself | "my profile"; "coach mode", "how close am I to my lead" | `../setup/references/onboard.md`; **coach**: `references/coach.md` |
 | How Claude should work here, for everyone | "rule: …", "from now on always…", "never do X in this repo" | **rule**: `references/rule.md` |
 | Restructuring without behavior change | "refactor", "clean up", "split this" | **refactor**: `references/refactor.md` |
-| Bringing parallel work together | "merge the worktrees", "integrate the agents' branches" | **integrate**: `references/integrate.md` |
 | Anything else, and "just do it" | a script, a small change | **direct** |
 
 - A small, obvious change (typo, rename, one string, one condition) is **direct** even when a row matches. Bugs are the exception: a wrong value or a crash always goes to fix, which has its own short path.

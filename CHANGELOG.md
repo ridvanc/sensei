@@ -1,5 +1,12 @@
 # Changelog
 
+**0.19.0**: smaller. What does not help you see what your lead sees is gone.
+- Removed: the repo audit with its AI-readiness score, the checkup of your Claude setup, the compare mode of craft, the level table of the developer profile, the integrate flow for worktrees, and the look script with its Playwright specs.
+- Craft looks at the screen in the running app or with a throwaway render, as it already did without the script. "Why is theirs better than mine" goes to craft's learn mode.
+- "How close am I to my lead" stays: it counts who saw the points first and never needed the levels.
+- Setup is two steps shorter. Files an older version wrote (`.sensei/audit.md`, `.sensei/look/`, `## Levels` in the profile) are no longer read; delete them if you like.
+- Most of the removed text was loaded only when asked for, so everyday token use stays about the same. The evals were not run for this version.
+
 **0.18.0**: the lead's questions come first.
 - **Setup starts with them.** Right after the profile it asks for two or three remarks of your lead, manager or a customer and turns them into the first questions in `.sensei/lead.md`. Until now this was a late, optional step and the list could stay empty.
 - **A starter list** of five questions for products with screens, for when nothing comes to mind: is it visible when the job is done, can it take fewer movements, where is each item used, how does it look with a real incomplete record, what does a choice cause elsewhere.
@@ -218,9 +225,9 @@
 
 | 0.4 | 0.5 |
 |---|---|
-| `onboard`, `checkup` | `/sensei:setup` (full checkup: `/sensei:do check my Claude setup`) |
-| `audit` | `/sensei:setup`, later `/sensei:do audit this repo` |
-| `brief`, `polish`, `redesign`, `compare` | `/sensei:do <request>`, or just ask |
+| `onboard`, `checkup` | `/sensei:setup` (the checkup is gone since 0.19.0) |
+| `audit` | gone since 0.19.0 |
+| `brief`, `polish`, `redesign`, `compare` | `/sensei:do <request>`, or just ask (`compare` is `learn` since 0.19.0) |
 | `fix` | `/sensei:do <bug>`, or just describe the bug |
 | `review` | `/sensei:ship` |
 | `help` | `/sensei:do` with no words |

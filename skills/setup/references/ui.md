@@ -20,22 +20,13 @@ For each, note the import path and one line on how it is used. If two components
 
 ## 2. Golden screen
 
-Ask the user, with your guess: "Which screen is the best in the product today?" Take its screenshots with the look script (default state, and empty if it has one) into `.sensei/ref/`. If the app cannot run now, name the screen and its file; screenshots can come later.
+Ask the user, with your guess: "Which screen is the best in the product today?" When the app runs and you have a browser tool, save a screenshot of it into `.sensei/ref/` (default state, and empty if it has one). If the app cannot run now, name the screen and its file; screenshots can come later.
 
-## 3. Dev server and states
+## 3. Dev server
 
 Write how to run and reach a screen:
 
-- the dev command and address (`commands.dev` and `run` in config; name them here, do not repeat a different address), how to sign in (a seeded user, or `storageState` saved by a Playwright login script);
-- the API base path to fake with `page.route`, for example `**/api/**`.
-
-Then try the look script on the golden screen once:
-
-```
-node <plugin root>/scripts/look.mjs <spec.json> [--from <folder with node_modules>]
-```
-
-Exit 3 means Node 18+, Playwright or its Chromium is missing (the message names the fix); 4 means the app did not come up (the last lines of the server's output follow); 64 means the spec is wrong (every problem is listed). On 3, say so and stop here; craft then falls back to reading the code.
+- the dev command and address (`commands.dev` and `run` in config; name them here, do not repeat a different address), how to sign in (a seeded user, or the user in the browser pane).
 
 ## 4. Write `.sensei/ui.md`
 
@@ -43,9 +34,7 @@ Exit 3 means Node 18+, Playwright or its Chromium is missing (the message names 
 # UI map
 
 ## Run
-- Dev: `npm run dev` in `web/` → http://localhost:5173 · sign in: `.auth/user.json` (from `e2e/login.setup.ts`)
-- Fake the API at: `**/api/**`
-- Playwright: `web/node_modules`
+- Dev: `npm run dev` in `web/` → http://localhost:5173 · sign in: the seeded `demo` user
 
 ## Building blocks
 | Need | Use | Avoid |

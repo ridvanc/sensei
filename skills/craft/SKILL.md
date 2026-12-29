@@ -1,6 +1,6 @@
 ---
 name: craft
-description: Screen pipeline for user-facing work. Use when building a new screen, page or UI feature, changing an existing one, or when asked to polish, redesign or compare screens.
+description: Screen pipeline for user-facing work. Use when building a new screen, page or UI feature, changing an existing one, or when asked to polish or redesign screens.
 user-invocable: false
 ---
 
@@ -20,10 +20,9 @@ No line-ending checks. Never two files whose names differ only in case. Run noth
 | change | adding to or changing an existing screen | nothing extra: the build order below |
 | redesign | the user dislikes an existing screen | `redesign.md` |
 | polish | it works but feels rough | `polish.md` |
-| compare | "why is theirs better than mine" | `compare.md` |
-| learn | "make mine as easy as this screen", "use what X did on the orders page", a teammate's screen | `learn.md` |
+| learn | "make mine as easy as this screen", "why is theirs better than mine", "use what X did on the orders page", a teammate's screen | `learn.md` |
 
-`craft-checklist.md` is the scoring bar for redesign, polish and compare. `.sensei/taste.md` of the repo the screen lives in, if it exists, raises it: read it once, with the files listed under its `## Extends`.
+`craft-checklist.md` is the scoring bar for redesign and polish. `.sensei/taste.md` of the repo the screen lives in, if it exists, raises it: read it once, with the files listed under its `## Extends`.
 
 ## Stop before building
 
@@ -43,7 +42,7 @@ Do the work, then look at the screen once. No checklist passes, no scoring round
    A struck step the request itself named ("and a Preview button") is a solution somebody picked, not the need: build the shorter way when it does everything the named step did at about the same size, and say so in one line of the close. When it costs clearly more, build what was asked and offer the shorter way with its cost.
 3. **Reference**: build with the components, tokens and words of `.sensei/ui.md` and the neighbouring screens; do not invent a new style.
 4. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
-5. **Look once**: see the real parent screen and read what the user would see. When the app already answers and is signed in (`run` in `.sensei/config.json`), open the screen there once, read-only. Otherwise a throwaway test with faked data, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up. Start no server for a look; a sign-in it needs is asked for in the first reply, without waiting for it. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
+5. **Look once**: see the real parent screen and read what the user would see. When the app already answers and is signed in (`run` in `.sensei/config.json`), open the screen there once, read-only. Otherwise a throwaway test with faked data. Start no server for a look; a sign-in it needs is asked for in the first reply, without waiting for it. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
 6. **Hold it to the bar** (new and redesign, only if `.sensei/taste.md` exists): in the same look, with no extra run, go once through the principles and the patterns whose `When` fits, and fix the misses.
 7. **Fresh eyes**: in one message the final test call with `run_in_background: true`, then the agent `sensei:fresh-eyes` for one outside look (`../eyes/references/fresh-eyes.md`). Its notes go in the close.
 

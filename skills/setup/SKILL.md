@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Set sensei up for this repo once - developer profile, repo commands, quick checkup and audit.
+description: Set sensei up for this repo once - developer profile, the lead's questions, repo commands, project map.
 disable-model-invocation: true
-argument-hint: "[profile | commands | cleanup | ui | map | lead | audit]"
+argument-hint: "[profile | commands | cleanup | ui | map | lead]"
 ---
 
 # Setup
@@ -13,7 +13,7 @@ Talk to the user in their language. Write files in English. The user is a mid or
 
 `GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
-With an argument, run only that part: `profile` (step 1), `commands` (steps 2–3), `cleanup` (step 4), `ui` (step 5b), `map` (step 5c), `lead` (step 1b), `audit` (step 6).
+With an argument, run only that part: `profile` (step 1), `commands` (steps 2–3), `cleanup` (step 4), `ui` (step 5), `map` (step 6), `lead` (step 1b).
 
 ## 0. Where are we
 
@@ -21,7 +21,7 @@ With an argument, run only that part: `profile` (step 1), `commands` (steps 2–
 
 ## 1. Profile
 
-If `~/.claude/sensei/profile.md` exists, say so in one line and move on. Otherwise follow `references/onboard.md` (interview, levels, profile file). Keep it to two short question batches.
+If `~/.claude/sensei/profile.md` exists, say so in one line and move on. Otherwise follow `references/onboard.md` (interview, profile file). Keep it to two short question batches.
 
 ## 1b. The lead's questions
 
@@ -42,16 +42,15 @@ Then confirm with the user in **one** batch, showing your best guesses:
 
 1. **Build**: the typecheck or build `do` and `ship` run once when the work is written.
 2. **Test files**: a command that runs only the given test files (`detect` suggests one for vitest, jest, pytest, dotnet and go). Without it, Claude passes the files to the test runner itself.
-3. **Full test**: for reference and `integrate`; `do` and `ship` leave the wide run to CI.
+3. **Full test**: for reference; `do` and `ship` leave the wide run to CI.
 4. **Finishing**: how a piece of work gets to a pull request here. Look for a skill or command of the user's own that does it (`~/.claude/commands/`, `~/.claude/skills/`, `.claude/commands/`, `.claude/skills/`: names or descriptions with push, publish, ship, pr) and offer it as `publish`. `/sensei:ship pr` then hands over to it. None, and the remote is not GitHub or GitLab: say that `ship` can only give the create-PR link until there is one.
 5. **Running app**, only for a repo with an app or an API: the address it answers on, what else must be up, who signs in. Take the address from what is really used: a local override (`.env.local`, a launch profile) wins over the default. This becomes `run`.
 
-Run each command you are about to save once, or check that it exists (`package.json` scripts, the solution file). A command CLAUDE.md names that does not exist is a finding: show it and offer to fix the line.
+Run each command you are about to save once, or check that it exists (`package.json` scripts, the solution file). A command CLAUDE.md names that does not exist is a finding: show it and offer to fix the line. If CLAUDE.md has no build and test commands, offer to add the confirmed ones in two lines.
 
 ## 3. Write config
 
 - `.sensei/config.json` as in `references/config.md`. If an older one has keys that file lists as no longer read, offer once to drop them.
-- `.sensei/.gitignore` with `look/*/` (screenshots; the look specs stay).
 - Tell the user `.sensei/` is meant to be committed, so the team gets the same commands, rules and map. If `git check-ignore -q .sensei/config.json` says it is ignored, ask before changing the ignore rule.
 - Ask once: "Any working rules Claude should follow here for everyone (test scope, what to ask before, branches)?" Append each answer as a `- ` line to `.sensei/team.md` (create it with a `# Team rules` heading). If the repo belongs to a product split across repos, offer `## Extends` in `.sensei/team.md` pointing at the repo that holds the shared rules.
 
@@ -59,23 +58,13 @@ Run each command you are about to save once, or check that it exists (`package.j
 
 Run `GATE cleanup`. It takes out what an older sensei installed outside the plugin: the `# sensei-gate` blocks in this repo's git hooks (they ran the commit gate and added the `Sensei-Verified` trailer; the rest of each hook stays) and sensei's status line in `~/.claude/settings.json` (a status line the user had before is put back). Nothing to remove is fine. Say in one line what it removed.
 
-## 5. Quick checkup
-
-Run only the mechanical checks of `references/checkup.md` (its step 2) on CLAUDE.md and `.claude/`. Fix safe mechanical problems with the user's OK. Mention that `/sensei:do check my Claude setup` runs the full checkup.
-
-If CLAUDE.md has no build and test commands, offer to add the confirmed ones in two lines.
-
-## 5b. UI map
+## 5. UI map
 
 If the repo has a user interface, follow `references/ui.md`: it writes `.sensei/ui.md` and the golden screen, so every new screen starts from the product's own components. Ask first if the user wants to skip it for now; `/sensei:setup ui` runs it later.
 
-## 5c. Project map
+## 6. Project map
 
 Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one reference implementation per kind of file, the team's vocabulary, key dependencies and constraints. `do` and `ship` read it, so the codebase is understood once, not per task. Skip if it already exists and `GATE map --check` says `ok`.
-
-## 6. Audit
-
-Ask: "Run the repo audit now? Two read-only agents, a few minutes." On yes, follow `references/audit.md`. On no, say `/sensei:do audit this repo` runs it later.
 
 ## 7. Close
 

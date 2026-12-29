@@ -8,7 +8,7 @@ Talk to the user in their language. Write the profile file in English.
 
 Profile path: `~/.claude/sensei/profile.md`.
 
-If it exists, show its Summary and Levels sections and ask: update a few answers, or start over? On update, ask only the questions they want to change.
+If it exists, show its Summary and ask: update a few answers, or start over? On update, ask only the questions they want to change.
 
 ## 2. Interview
 
@@ -27,24 +27,9 @@ Batch 2:
 - Where AI lets them down most today (free text, one line is enough).
 - Coach mode: `off` (only when asked), `light` (default, at most one short note per piece of work), `deep` (up to three notes, and asks what a request leaves out before it shows what it sees). Recommend `deep` when they picked the lead's view as a goal.
 
-## 3. Quick repo scan
+## 3. Write the profile
 
-Signals only, not an audit. Use Glob and short reads, about 10 tool calls at most:
-
-- `CLAUDE.md`, `AGENTS.md`, `.cursorrules`: present? rough size?
-- `.claude/`: settings, skills, commands, agents, hooks?
-- `.mcp.json`
-- Test projects or test folders, CI config (`.github/workflows`, `azure-pipelines.yml`, etc.)
-
-If the working directory is not a code repo, skip this step and say so.
-
-## 4. Propose starting levels
-
-Read `levels.md` (next to this file). Propose a level per track, L0 to L4, using the interview answers and repo signals as evidence. Be conservative: a level needs evidence, not intent. Show the table with a one-line reason per track and let the user correct it.
-
-## 5. Write the profile
-
-Create `~/.claude/sensei/` if missing, then write `profile.md` in exactly this shape (`/sensei:do` and `/sensei:ship` read its `## Summary`; the coach reads the frontmatter and `## Levels`):
+Create `~/.claude/sensei/` if missing, then write `profile.md` in exactly this shape (`/sensei:do` and `/sensei:ship` read its `## Summary`; the coach reads the frontmatter):
 
 ```markdown
 ---
@@ -61,23 +46,12 @@ updated: YYYY-MM-DD
 - Pain: AI changes behavior silently in large refactors.
 - Speak to them in: Turkish
 
-## Levels
-| Track | Level | Evidence |
-|---|---|---|
-| A Context | L1 | No CLAUDE.md yet; uses chat prompts |
-| B Verification | L1 | ... |
-| C Delegation | L1 | ... |
-| D Extending | L0 | ... |
-| E AI product | L0 | ... |
-| F Craft | L1 | ... |
-| G Judgment | L1 | ... |
-
 ## Notes
 Free-form notes sensei collects over time.
 ```
 
 Keep Summary to at most 5 bullets: `do` and `ship` read it once per conversation.
 
-## 6. Close
+## 4. Close
 
-Three lines at most: where they stand, which track to push first given their goals, and what setup does next.
+Two lines at most: what sensei will do differently for them given their goals, and what setup does next.

@@ -348,6 +348,10 @@ Sorun: iş birimi bir çözüm ister, ekip onu yapar, müdür gerisini görür. 
 
 Açık soru: `lead.md` gerçek repoda ne kadar hızlı doluyor ve soruları gerçekten yeni boşluk yakalıyor mu? Dogfood gösterecek.
 
+## 0.19 kararı: küçülme
+
+Küçük bir denemede (Sonnet, tek ekran, her kol tek koşu) farkı müdürün yazılı soruları yarattı: soruları bilen iki kol 5 üzerinden 4,5, bilmeyen kol 2 aldı. sensei puanda aynı soruları taşıyan CLAUDE.md'yi geçmedi. Karar: sorular kurulumun başına alındı (0.18), müdür gözüne hizmet etmeyen altı parça çıkarıldı (0.19): repo audit'i, Claude ayar checkup'ı, `compare`, seviye tablosu, `integrate`, look script'i. Yukarıdaki planlarda geçen bu parçalar tarihçedir. Çıkarılan parçaların kendi değeri ayrıca ölçülmedi.
+
 ## Açık kararlar
 
 1. ~~Kapılar varsayılan açık mı olsun?~~ Karar: `setup` sonrası açık; `.sensei/config.json` yoksa her hook hemen çıkar.

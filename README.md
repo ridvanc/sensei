@@ -14,7 +14,7 @@ sensei is three commands for Claude Code: `setup` once per repo, `do` for any pi
 What it is, honestly: Markdown instructions that shape how Claude works, plus one small Python helper the skills call. **It runs no hooks.** Nothing checks the work on its own between commands, and nothing stops a commit. Quality comes from the workflow Claude follows: a failing test before a fix, the work's own tests and the typecheck run once at the end, one look at the real screen, and a short review before the commit. CI owns the wide test run.
 
 - **Learns how your lead looks at work, and passes it on.** This is the heart of it. Every "why didn't you see this?" becomes a question in `.sensei/lead.md`, asked before the next piece of work it fits. The coach gives you the question, not only the answer, until you ask it first.
-- **One entry point.** `/sensei:do` reads your words and picks the flow: fix, new screen, change, redesign, polish, refactor, rule, audit or a direct edit.
+- **One entry point.** `/sensei:do` reads your words and picks the flow: fix, new screen, change, redesign, polish, refactor, rule or a direct edit.
 - **Sees what the request leaves out.** Before it builds, Claude says what nobody mentioned: the partly paid invoice, the statement that shows another number, the button that is only there for the software. When it is done, an agent that did not do the work looks at it from outside.
 - **Screens that get used, not just screens that work.** A brief that describes the user's job, the product's own components, every state built, and one look at the real screen.
 - **One team, one Claude.** Team rules, the project map and the UX patterns live in `.sensei/`, committed, so every developer's Claude works the same way.
@@ -25,7 +25,6 @@ What it is, honestly: Markdown instructions that shape how Claude works, plus on
 - Claude Code with plugin support: terminal, IDE extensions or desktop app.
 - git.
 - python3 (3.8 or newer), for `/sensei:setup` and the `learn` flow.
-- Node and Playwright in the project, only for the look script. Without them, Claude looks at the screen another way or says it was not seen.
 
 ## Install
 
@@ -56,11 +55,9 @@ About five minutes, once per repo:
 3. **Commands**: sensei guesses the build and test-files commands; you confirm them in one batch. They go to `.sensei/config.json`.
 4. **Team rules**, if you have any, to `.sensei/team.md`.
 5. **Cleanup** of what an older sensei installed (see [Upgrading from 0.12 or older](#upgrading-from-012-or-older)).
-6. **Quick checkup** of CLAUDE.md and `.claude/`.
-7. **UI map** and **project map**: the product's components and golden screen, and one reference file per kind of work.
-8. **Audit** of engineering quality and AI-readiness, if you want it now.
+6. **UI map** and **project map**: the product's components and golden screen, and one reference file per kind of work.
 
-`/sensei:setup <part>` reruns one part: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`, `audit`.
+`/sensei:setup <part>` reruns one part: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`.
 
 ## Daily use
 
@@ -81,13 +78,12 @@ About five minutes, once per repo:
 | "my lead asked why we didn't see…", "learn how my lead looks at things" | **lead**: the question behind the remark goes to `.sensei/lead.md`, the bug gets fixed, up to three other places with the same gap are listed |
 | "what did I miss", "look at this from outside" | **fresh eyes** on a change, a plan, a pull request or an idea |
 | "how close am I to my lead" | who saw the open points first: you, sensei or your lead, now and two months ago |
-| "refactor…", "merge the worktrees" | **refactor**, **integrate** |
-| "what should I fix first", "my hook doesn't fire" | **audit**, **checkup** of your Claude setup |
+| "refactor…" | **refactor**: behavior pinned first |
 | anything small | **direct**, no ceremony |
 
 Say "just do it" to skip the process. Ask in plain words without `/sensei:do` and Claude loads the hidden `craft` and `fix` skills on its own.
 
-`/sensei:do` with no words shows what is set up in the repo, uncommitted work, the audit's open priorities and one next step.
+`/sensei:do` with no words shows what is set up in the repo, uncommitted work and one next step.
 
 `/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits. Work that has not had its outside look yet gets it here. `/sensei:ship pr` goes on to the push and the pull request. If you have your own command for that, set it as `publish` in `.sensei/config.json` and ship hands over to it.
 
@@ -109,7 +105,7 @@ When Claude looks at your running app, it only opens, filters and scrolls: real 
 
 | File | What it holds | Commit it? |
 |---|---|---|
-| `~/.claude/sensei/profile.md` | Your profile, levels, coach mode | No: personal |
+| `~/.claude/sensei/profile.md` | Your profile, coach mode | No: personal |
 | `~/.claude/sensei/journal.md` | Coach notes, and who saw each open point first | No: personal |
 | `.sensei/config.json` | The project's commands | **Yes** |
 | `.sensei/team.md` | How Claude works here, for everyone | **Yes** |
@@ -118,8 +114,6 @@ When Claude looks at your running app, it only opens, filters and scrolls: real 
 | `.sensei/project.md` | Project map: layers, reference files, vocabulary, constraints | **Yes** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI building blocks and the golden screen | **Yes** |
 | `.sensei/defects.md` | Escaped bugs and the guard each one got | **Yes** |
-| `.sensei/look/` | Look specs (commit) and their screenshots (ignored) | Specs only |
-| `.sensei/audit.md` | The latest audit | Optional |
 
 ## Using sensei with a team
 
