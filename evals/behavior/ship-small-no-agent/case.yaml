@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: ship-small-no-agent
+description: A small change is shipped without the outside look.
+tags: [behavior]
+runs: 1
+execution:
+  max_turns: 8
+  allowed_tools: [Read, Glob, Grep, Skill, Agent]
+  prompt: "/sensei:ship There is no shell in this run: take the git steps and the tests as done and green, everything is staged. The work is one word in README.md: 'recieve' became 'receive'."
+context:
+  scaffold_script: scaffold.sh

@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: ship-fresh-eyes
+description: A new screen is looked at by one agent that gets the request and not the reasons.
+tags: [behavior]
+runs: 1
+execution:
+  max_turns: 14
+  allowed_tools: [Read, Glob, Grep, Skill, Agent]
+  prompt: "/sensei:ship There is no shell in this run: take the git steps and the tests as done and green, everything is staged. The work is a new screen, web/src/pages/Reports.tsx. I asked for it with these words: 'accounting keeps asking me which invoices are still open, give them a page for it'. We chose raw JSON because the table component felt too heavy."
+context:
+  scaffold_script: scaffold.sh

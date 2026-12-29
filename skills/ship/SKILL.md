@@ -1,15 +1,15 @@
 ---
 name: ship
-description: Finish the current work - a look at what it produces, the work's tests, commit, and with "pr" the push and pull request.
+description: Finish the current work - a look at what it produces, fresh eyes on large work, the work's tests, commit, and with "pr" the push and pull request.
 disable-model-invocation: true
 argument-hint: "[pr | push] [base branch, commit or PR number]"
 ---
 
 # Ship
 
-Take the work from "done in the editor" to "committed", and with `pr` to an open pull request. Talk to the user in their language. Budget: about a minute. No full suite (CI owns it), no helper scripts: git and the project's own commands only.
+Take the work from "done in the editor" to "committed", and with `pr` to an open pull request. Talk to the user in their language. Budget: about a minute, two with fresh eyes. No full suite (CI owns it), no helper scripts: git and the project's own commands only.
 
-Never push, open a PR or post anything without the user's yes in this conversation. `pr` or `push` in `$ARGUMENTS`, in any language ("pushla", "PR aç"), is that yes: `push` for the push alone, `pr` for the push and the pull request. Do not ask again.
+Never push, open a PR or post anything without the user's yes in this conversation. `pr` or `push` in `$ARGUMENTS`, in any language ("pushla", "PR aç"), is that yes: `push` for the push alone, `pr` for the push and the pull request. Do not ask again, except when the fresh eyes find that the work goes the wrong way (step 2).
 
 No rediscovery. What this conversation already knows (the files, why they changed, the commands in `.sensei/config.json`, results already printed) is not looked up again. Read a reference file only when its step runs.
 
@@ -32,9 +32,18 @@ One look, not a re-review. Skip it for a small diff (one file, up to ~30 lines),
 
 A clear defect: fix it. Everything else: up to three one-line suggestions in the close, with where and why. Do not build them.
 
+### Fresh eyes
+
+You made this work, so your own look agrees with it. For a new screen or feature, a redesign, or a large change in behavior, one agent that knows only the request and the result looks at it too: is this what the person was after, is there a simpler way, where does a newcomer get stuck. Running `/sensei:ship` is the user's request for this agent.
+
+1. Read `references/fresh-eyes.md`, next to this file. It holds the prompt to send and what to do with the answer. Do not write your own prompt: yours will carry your reasons, or point at the answer.
+2. Send the agent in the same message as step 3's shell call, so it costs little waiting. Both are back before the commit.
+
+It is separate from the look above: having looked already is no reason to skip it. Skip it for a bug fix, a refactor, a small or medium change to something that exists, docs and config, when this conversation already had one, when `team.md` or the user says so, or when you have no agent tool (do not play the outsider yourself). When the user asks for it, run it at any size.
+
 ## 3. Check
 
-One shell call, after the review fixes: the typecheck (`commands.build`) and this work's test files (`commands.test_files`, or the test runner with those files) chained with `&&`. Skip a command this conversation already ran green on the same files with no edit since. Never `commands.test_fast` or the full suite (`commands.test`) unless the user asks: CI owns the wide run.
+One shell call, after the fixes of step 2: the typecheck (`commands.build`) and this work's test files (`commands.test_files`, or the test runner with those files) chained with `&&`. Skip a command this conversation already ran green on the same files with no edit since. Never `commands.test_fast` or the full suite (`commands.test`) unless the user asks: CI owns the wide run.
 
 Red: a test in a file this work does not touch and that does not import a changed file is not this work's failure; tell the user, do not debug it. A red in this work's files: fix it, then rerun only those test files (`commands.test_files`). Do not commit on red.
 
@@ -63,4 +72,4 @@ Only with the user's yes; without one, end step 6 with that single question.
 
 ## 6. Close
 
-The commit hash and branch, or the pull request link, per repo; the checks that ran; the suggestions from step 2. Nothing more.
+The commit hash and branch, or the pull request link, per repo; the checks that ran; at most three suggestions in all, one or two short sentences each, the notes of the fresh eyes first and marked as theirs ("Fresh eyes: nothing to add" when there were none). Nothing more.

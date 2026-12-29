@@ -1,5 +1,10 @@
 # Changelog
 
+**0.16.0**: fresh eyes before the commit.
+- `/sensei:ship` has a new screen, a redesign or a large change looked at by an agent that did not do the work. It gets the request word for word and the result, not the reasons, and answers three questions: does this solve what the person was after, is there a simpler way or something in the product that already does it, where does a newcomer get stuck.
+- At most three notes, no scores and no second round (the old `critic` scored and polished in rounds, and was removed for that cost). It runs next to the tests. Bug fixes, refactors and small or medium changes skip it; ask for it to get it at any size.
+- A note that would throw the work away is shown before the push, also with `/sensei:ship pr`.
+
 **0.15.0**: lessons from a week of real use in two repos.
 - Real records are read-only when Claude looks at the running app: open, filter, scroll. A screen that saved by itself had changed a real draft during a look.
 - `/sensei:ship pr` (or `push`) goes on to the push and the pull request without asking again. With `publish` in the config, commit, push and PR are one step owned by the user's own command; no commit before it. ship no longer commits on `main` or `dev`, leaves a tree with other changes alone, and does not write API scripts for hosts without a command line tool.
