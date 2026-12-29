@@ -23,9 +23,9 @@ Batch 1:
   - d) have built skills, hooks, MCP servers or AI features in a product
 
 Batch 2:
-- Goal for the next 3 months (pick up to two): ship faster in own work / set up an AI workflow for the team / build AI features into a product / make the codebase easier for AI to work in / make my work more polished and user-friendly.
+- Goal for the next 3 months (pick up to two): ship faster in own work / set up an AI workflow for the team / build AI features into a product / make the codebase easier for AI to work in / make my work more polished and user-friendly / see what my lead sees, before they say it.
 - Where AI lets them down most today (free text, one line is enough).
-- Coach mode: `off` (only when asked), `light` (default, at most one short note per session), `deep` (up to three notes, suggests exercises).
+- Coach mode: `off` (only when asked), `light` (default, at most one short note per piece of work), `deep` (up to three notes, and asks what a request leaves out before it shows what it sees). Recommend `deep` when they picked the lead's view as a goal.
 
 ## 3. Quick repo scan
 
@@ -70,6 +70,7 @@ updated: YYYY-MM-DD
 | D Extending | L0 | ... |
 | E AI product | L0 | ... |
 | F Craft | L1 | ... |
+| G Judgment | L1 | ... |
 
 ## Notes
 Free-form notes sensei collects over time.

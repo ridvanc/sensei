@@ -6,6 +6,8 @@
     taste               the quality bar: principles, UX patterns, examples (with Extends)
     patterns [--staged | <files>]  changed files that miss a UX pattern's Check
     learn-from <author> [--since 6.months]  a developer's most touched files by kind
+    follow-ups <author> [--since 6.months] [--within 30]
+                        what that person changed in code others had just finished
     cleanup             take out what an older sensei installed: git hook blocks (and with them
                         the Sensei-Verified trailer) and its status line in ~/.claude/settings.json
     statusline          a plain line for an older sensei's status line launcher, until cleanup
@@ -291,6 +293,72 @@ def cmd_learn_from(args):
     return 0
 
 
+BULK_FILES = 30  # a commit over this is a rename, a format run or an import, not a correction
+
+
+def cmd_follow_ups(args):
+    """Commits by one person on files someone else touched shortly before: what the others missed."""
+    root = repo_root(".")
+    if not root:
+        print("not a git repo", file=sys.stderr)
+        return 1
+    since = _opt(args, "--since") or "6.months"
+    within = _opt(args, "--within") or "30"
+    words, i = [], 0
+    while i < len(args):
+        if args[i] in ("--since", "--within"):
+            i += 2
+            continue
+        words.append(args[i])
+        i += 1
+    who = " ".join(words).strip()
+    if not who or not within.isdigit():
+        print("usage: gate.py follow-ups <author name or email> [--since 6.months] [--within <days>]", file=sys.stderr)
+        return 1
+    theirs = set(git(root, "log", "--author=" + who, "--regexp-ignore-case", "--since=" + since,
+                     "--no-merges", "--format=%H").split())
+    if not theirs:
+        print("no commits by '%s' since %s. Authors in that period:" % (who, since))
+        print(git(root, "shortlog", "-sne", "--no-merges", "--since=" + since, "HEAD").rstrip())
+        return 0
+    log = git(root, "-c", "core.quotepath=off", "log", "--since=" + since, "--no-merges", "--reverse", "--topo-order",
+              "--name-only", "--format=@@%H\t%h\t%at\t%ad\t%s", "--date=short")
+    commits = []
+    for line in log.splitlines():
+        if line.startswith("@@"):
+            full, short, at, day, subject = line[2:].split("\t", 4)
+            commits.append((full, short, int(at), day, subject, []))
+        elif line.strip() and commits:
+            commits[-1][5].append(line.strip())
+    before, found = {}, []
+    for full, short, at, day, subject, files in commits:
+        bulk = len(files) > BULK_FILES
+        files = [f for f in files if is_code(f)]
+        if full not in theirs:
+            for f in files:
+                before[f] = (short, at, day, subject)
+            continue
+        pairs = {}
+        for f in files:
+            prev = before.pop(f, None)  # once per piece of work: their second commit corrects their own first
+            if prev and 0 <= at - prev[1] <= int(within) * 86400:
+                pairs.setdefault(prev, []).append(f)
+        if pairs and not bulk:
+            found.append((at, short, day, subject, pairs))
+    if not found:
+        print("%d commits by '%s' since %s, none on files someone else touched up to %s days before."
+              % (len(theirs), who, since, within))
+        return 0
+    print("%d of %d commits by '%s' since %s changed files someone else had touched up to %s days before. Newest first:"
+          % (len(found), len(theirs), who, since, within))
+    for at, short, day, subject, pairs in sorted(found, reverse=True, key=lambda c: c[0])[:20]:
+        print("\n%s %s %s" % (short, day, subject))
+        for prev, files in sorted(pairs.items(), key=lambda p: -p[0][1])[:3]:
+            more = " +%d" % (len(files) - 3) if len(files) > 3 else ""
+            print("  after %s %s %s: %s%s" % (prev[0], prev[2], prev[3], ", ".join(files[:3]), more))
+    return 0
+
+
 def _opt(args, name):
     return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 TEST_PATH = re.compile(
@@ -416,13 +484,13 @@ FILE_KINDS = [
 ]
 
 
+def is_code(path):
+    ext = os.path.splitext(path)[1].lower()
+    return ext in CODE_EXT and not NOISE_DIR.search(path) and not NOISE_FILE.search(path)
+
+
 def code_files(root):
-    out = []
-    for p in git(root, "ls-files").splitlines():
-        ext = os.path.splitext(p)[1].lower()
-        if ext in CODE_EXT and not NOISE_DIR.search(p) and not NOISE_FILE.search(p):
-            out.append(p)
-    return out
+    return [p for p in git(root, "ls-files").splitlines() if is_code(p)]
 
 
 def kind_info(path):
@@ -701,6 +769,7 @@ TOOLS = {
     "taste": cmd_taste,
     "patterns": cmd_patterns,
     "learn-from": cmd_learn_from,
+    "follow-ups": cmd_follow_ups,
     "cleanup": cmd_cleanup,
     "statusline": cmd_statusline,
 }

@@ -1,13 +1,13 @@
 ---
 name: ship
-description: Finish the current work - a look at what it produces, fresh eyes on large work, the work's tests, commit, and with "pr" the push and pull request.
+description: Finish the current work - a look at what it produces, fresh eyes when the work has not had them, the work's tests, commit, and with "pr" the push and pull request.
 disable-model-invocation: true
 argument-hint: "[pr | push] [base branch, commit or PR number]"
 ---
 
 # Ship
 
-Take the work from "done in the editor" to "committed", and with `pr` to an open pull request. Talk to the user in their language. Budget: about a minute, two with fresh eyes. No full suite (CI owns it), no helper scripts: git and the project's own commands only.
+Take the work from "done in the editor" to "committed", and with `pr` to an open pull request. Talk to the user in their language. Budget: about a minute, two when the fresh eyes still have to look. No full suite (CI owns it), no helper scripts: git and the project's own commands only.
 
 Never push, open a PR or post anything without the user's yes in this conversation. `pr` or `push` in `$ARGUMENTS`, in any language ("pushla", "PR aç"), is that yes: `push` for the push alone, `pr` for the push and the pull request. Do not ask again, except when the fresh eyes find that the work goes the wrong way or rests on a rule nobody decided (step 2).
 
@@ -15,7 +15,7 @@ No rediscovery. What this conversation already knows (the files, why they change
 
 ## 0. Context, once
 
-Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). In a linked worktree without `.sensei/`, read the main worktree's. Work in several repos: the files of each one, and every step below once per repo. Usually `/sensei:do` already read them.
+Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work), `.sensei/lead.md` (how the business works, and the questions the lead asks). In a linked worktree without `.sensei/`, read the main worktree's. Work in several repos: the files of each one, and every step below once per repo. Usually `/sensei:do` already read them.
 
 ## 1. Scope
 
@@ -30,16 +30,13 @@ One look, not a re-review. Skip it for a small diff (one file, up to ~30 lines),
 - Logic, API or data work: read the changed paths once for empty, null and error cases.
 - If `.sensei/review.md` exists (items added after escaped bugs), check the diff against each item, even when the look itself is skipped.
 
-A clear defect: fix it. Everything else: up to three one-line suggestions in the close, with where and why. Do not build them.
+A clear defect (it crashes, a state is missing, something the request asked for is not there): fix it. What the code charges, counts, approves or shows to whom is a business rule, not a defect: when its answer looks wrong and neither the request nor `.sensei/lead.md` settles the point, change nothing and ask in the close, with the case and what happens in it today. This holds for a one-line change and for the notes of the fresh eyes too. Everything else: up to three one-line suggestions in the close, with where and why. Do not build them.
 
 ### Fresh eyes
 
-You made this work, so your own look agrees with it. For a new screen or feature, a redesign, a large change in behavior, or a new or changed business rule of any size (a calculation, an approval or status flow, who may see or do what), one agent that knows only the request and the result looks at it too: is this what the person was after, does the logic hold in real cases, is there a simpler way, where does a newcomer get stuck. Running `/sensei:ship` is the user's request for this agent.
+You made this work, so your own look agrees with it. `/sensei:do` ends with an outside look by an agent that knows only the request and the result; work that did not come through it, or changed in substance since, gets that look here. Running `/sensei:ship` is the user's request for this agent.
 
-1. Read `references/fresh-eyes.md`, next to this file. It holds the prompt to send and what to do with the answer. Do not write your own prompt: yours will carry your reasons, or point at the answer.
-2. Send the agent in the same message as step 3's shell call, so it costs little waiting. Both are back before the commit.
-
-It is separate from the look above: having looked already is no reason to skip it. Skip it for a bug fix, a refactor, a small or medium change that touches no business rule, docs and config, when this conversation already had one, when `team.md` or the user says so, or when you have no agent tool (do not play the outsider yourself). When the user asks for it, run it at any size.
+Follow `../eyes/references/fresh-eyes.md`: what is too small for it, the prompt to send (never one of your own, it would carry your reasons), and what to do with the answer. Send the agent in the same message as step 3's shell call; both are back before the commit.
 
 ## 3. Check
 

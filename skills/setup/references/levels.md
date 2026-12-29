@@ -1,6 +1,6 @@
 # Tracks and levels
 
-Six tracks. Each level is defined by observable evidence, not by knowledge claims. A developer is at the highest level whose evidence they can show.
+Seven tracks. Each level is defined by observable evidence, not by knowledge claims. A developer is at the highest level whose evidence they can show.
 
 L0 = not yet doing L1.
 
@@ -51,3 +51,13 @@ Turning work that does the job into work people enjoy using.
 - **L2 Configures**: briefs describe the user's job, the question they bring and a quality bar or example, not only the data.
 - **L3 Builds**: every user-facing change gets a critique and polish round; the project keeps a taste file of principles.
 - **L4 Standardizes**: the team shares a quality bar; reviews check craft, not only correctness.
+
+## G. Judgment
+Seeing what a piece of work is for and what it leaves out, before someone else has to point it out.
+
+- **L1 Uses**: solves the request as worded; the open cases come up in review or after release.
+- **L2 Configures**: names the open cases (half done, taken back, records that already exist, the wrong person) before building, and gets them answered by the business.
+- **L3 Builds**: questions the request itself: finds the real need, the right place to solve it and what else has to change with it. The lead rarely adds anything.
+- **L4 Standardizes**: writes the questions others work from, and sees in their work what they missed.
+
+Evidence: the `seen` lines in `~/.claude/sensei/journal.md`, and how often the lead still changes finished work (`gate.py follow-ups`).

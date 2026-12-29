@@ -38,11 +38,14 @@ When another screen or an existing feature could solve it, that is one of the di
 
 Do the work, then look at the screen once. No checklist passes, no scoring rounds, no state specs unless the user asks for them.
 
-1. **Understand**: for a new screen only, at most four questions in one batch, with your guesses filled in. A change asks nothing it can infer from the repo.
-2. **Reference**: build with the components, tokens and words of `.sensei/ui.md` and the neighbouring screens; do not invent a new style.
-3. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
-4. **Look once**: see the real parent screen and read what the user would see. When the app already answers and is signed in (`run` in `.sensei/config.json`), open the screen there once, read-only. Otherwise a throwaway test with faked data, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up. Start no server and wait for no sign-in. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
-5. **Hold it to the bar** (new and redesign, only if `.sensei/taste.md` exists): in the same look, with no extra run, go once through the principles and the patterns whose `When` fits, and fix the misses.
+1. **Understand**: the wider view first (`../do/SKILL.md`, section 3b): the announcement with its **Not said** line, before any file is written; settled while you read, answered in the close. Then, for a new screen only, at most four questions in one batch, with your guesses filled in. A change asks nothing it can infer from the repo.
+2. **Walk it**: for a new screen, a redesign, or anything the user operates (a form, an editor, a picker, a builder). Go through the job once as its user and list every gesture from opening the screen to being done: click, drag, wait, look somewhere else, remember. Strike each one that serves only the software: a button to see the result, a second place to look, a choice the data already answers, a save nobody needs. What is left is the screen to build. The difference between a screen that works and one people like is usually here, not in the styling.
+   A struck step the request itself named ("and a Preview button") is a solution somebody picked, not the need: build the shorter way when it does everything the named step did at about the same size, and say so in one line of the close. When it costs clearly more, build what was asked and offer the shorter way with its cost.
+3. **Reference**: build with the components, tokens and words of `.sensei/ui.md` and the neighbouring screens; do not invent a new style.
+4. **Build**: structure first, then the states that matter here (empty, loading, error, many), copy last.
+5. **Look once**: see the real parent screen and read what the user would see. When the app already answers and is signed in (`run` in `.sensei/config.json`), open the screen there once, read-only. Otherwise a throwaway test with faked data, or `node <plugin root>/scripts/look.mjs` when `.sensei/look/` is set up. Start no server and wait for no sign-in. Fix what is broken; keep anything else as a suggestion for the close. One render run. If it fails on the fake data rather than on the screen, do not chase it: delete the throwaway render and say "screen not seen" in the close.
+6. **Hold it to the bar** (new and redesign, only if `.sensei/taste.md` exists): in the same look, with no extra run, go once through the principles and the patterns whose `When` fits, and fix the misses.
+7. **Fresh eyes**: in the same message as the final test call, one outside look by an agent that knows the request and the result, not your reasons (`../eyes/references/fresh-eyes.md`). Its notes go in the close.
 
 ### Too much on screen
 
@@ -58,4 +61,4 @@ When the request is that a screen is crowded, or that its alerts, banners or not
 
 ## Close
 
-One line with what the screen shows now and what it was seen with (a real record, faked data, not seen), up to three suggestions, then point to `/sensei:ship` or `/sensei:ship pr`. At most eight lines in all; no list of new strings or changed files.
+One line with what the screen shows now and what it was seen with (a real record, faked data, not seen), the **Wider view** (at most three lines), the notes of the fresh eyes, or up to three suggestions of your own when they had none, then point to `/sensei:ship` or `/sensei:ship pr`. At most eight lines, the wider view and their notes not counted; no list of new strings or changed files.

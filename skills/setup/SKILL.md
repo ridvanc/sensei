@@ -2,7 +2,7 @@
 name: setup
 description: Set sensei up for this repo once - developer profile, repo commands, quick checkup and audit.
 disable-model-invocation: true
-argument-hint: "[profile | commands | cleanup | ui | map | audit]"
+argument-hint: "[profile | commands | cleanup | ui | map | lead | audit]"
 ---
 
 # Setup
@@ -13,7 +13,7 @@ Talk to the user in their language. Write files in English. The user is a mid or
 
 `GATE` below means `python3 <plugin root>/hooks/gate.py`; the plugin root is two levels above this skill's directory. Write the path out in every command: a shell variable for it makes Claude Code stop and ask permission.
 
-With an argument, run only that part: `profile` (step 1), `commands` (steps 2–3), `cleanup` (step 4), `ui` (step 5b), `map` (step 5c), `audit` (step 6).
+With an argument, run only that part: `profile` (step 1), `commands` (steps 2–3), `cleanup` (step 4), `ui` (step 5b), `map` (step 5c), `lead` (step 5d), `audit` (step 6).
 
 ## 0. Where are we
 
@@ -62,6 +62,10 @@ If the repo has a user interface, follow `references/ui.md`: it writes `.sensei/
 
 Follow `references/project-map.md`. It writes `.sensei/project.md`: layers, one reference implementation per kind of file, the team's vocabulary, key dependencies and constraints. `do` and `ship` read it, so the codebase is understood once, not per task. Skip if it already exists and `GATE map --check` says `ok`.
 
+## 5d. The lead's questions
+
+Skip if `.sensei/lead.md` exists. Otherwise ask once: "Is there someone who usually sees what the rest of you missed: a lead, a manager, a product owner?" On yes, follow "Starting from nothing" in `../eyes/references/lead.md`: from their old review comments, or a five-question message the user sends them; the answer can come days later, `/sensei:do` takes it then. On no, one line: "Tell `/sensei:do` whenever someone sees something you missed; the list starts there."
+
 ## 6. Audit
 
 Ask: "Run the repo audit now? Two read-only agents, a few minutes." On yes, follow `references/audit.md`. On no, say `/sensei:do audit this repo` runs it later.
@@ -77,6 +81,7 @@ In a code block:
 🚀 Finish      <publish>, or commit only
 🖥️ Run         <url>, needs <what else>, or none
 🧭 Map         .sensei/project.md (<layers> layers, <patterns> patterns) | skipped
+👁️ Lead        <n> questions | message ready to send | none yet
 🧹 Cleanup     <what was removed> | nothing to remove
 👉 Next        /sensei:do <your next task>
 ```

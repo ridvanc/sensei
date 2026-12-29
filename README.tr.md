@@ -14,6 +14,8 @@ sensei, Claude Code için üç komuttur: repo başına bir kez `setup`, her iş 
 Dürüst haliyle ne olduğu: Claude'un nasıl çalıştığını belirleyen Markdown talimatları ve skill'lerin çağırdığı küçük bir Python yardımcısı. **Hiç hook çalıştırmaz.** Komutlar arasında işi kendiliğinden kontrol eden ya da bir commit'i durduran bir şey yok. Kalite, Claude'un izlediği akıştan gelir: düzeltmeden önce kırmızı bir test, işin kendi testleri ve typecheck'in sonda bir kez koşması, gerçek ekrana bir bakış ve commit'ten önce kısa bir review. Geniş test koşusu CI'ın işi.
 
 - **Tek giriş noktası.** `/sensei:do` ne dediğini okur ve akışı seçer: fix, yeni ekran, değişiklik, redesign, polish, refactor, kural, audit ya da doğrudan düzenleme.
+- **İsteğin söylemediğini görür.** Claude işe başlarken kimsenin söylemediğini söyler: kısmen ödenmiş fatura, başka rakam gösteren ekstre, sadece yazılım için duran buton. İş bitince, o işi yapmamış bir ajan sonuca dışarıdan bakar.
+- **Müdürünün işe nasıl baktığını öğrenir, sana da öğretir.** Her "bunu niye görmediniz?" `.sensei/lead.md`'de bir soruya dönüşür ve bir sonraki işe sorulur. Koç sana sadece cevabı değil soruyu verir, sen onu ilk soran olana kadar.
 - **Sadece çalışan değil, kullanılan ekranlar.** Kullanıcının işini anlatan bir brief, ürünün kendi bileşenleri, her durumun kurulması ve gerçek ekrana bir bakış.
 - **Tek ekip, tek Claude.** Ekip kuralları, proje haritası ve UX kalıpları commit'lenen `.sensei/` içinde durur; her geliştiricinin Claude'u aynı şekilde çalışır.
 - **Az token, az tur.** İş yapılırken hiçbir şey koşmaz; kontroller sonda tek shell çağrısında bir kez koşar. Oturum başına sabit maliyetin 700 token'ın altında kaldığı CI'da kontrol edilir.
@@ -55,9 +57,10 @@ Repo başına bir kez, yaklaşık beş dakika:
 4. **Temizlik**: eski bir sensei'nin kurduklarını kaldırır (bkz. [0.12 ve öncesinden geçiş](#012-ve-öncesinden-geçiş)).
 5. CLAUDE.md ve `.claude/` için **hızlı checkup**.
 6. **UI haritası** ve **proje haritası**: ürünün bileşenleri ve altın ekran, her iş türü için bir referans dosya.
-7. Mühendislik kalitesi ve AI'a hazırlık **audit**'i, istersen şimdi.
+7. **Müdürünün soruları**, istersen şimdi: ekibin işini düzelttiği commit'lerden, review yorumlarından ya da ona göndereceğin beş sorudan.
+8. Mühendislik kalitesi ve AI'a hazırlık **audit**'i, istersen şimdi.
 
-`/sensei:setup <bölüm>` tek bir bölümü yeniden çalıştırır: `profile`, `commands`, `cleanup`, `ui`, `map`, `audit`.
+`/sensei:setup <bölüm>` tek bir bölümü yeniden çalıştırır: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`, `audit`.
 
 ## Günlük kullanım
 
@@ -75,6 +78,9 @@ Repo başına bir kez, yaklaşık beş dakika:
 | "çok kalabalık", "bu ekranı sevmiyorum", "daha güzel yap" | **craft**: kalabalık ekran, redesign (iki üç yön, sen seçersin, sonra yapar), polish |
 | "benimki de Ayşe'nin sipariş ekranı kadar kolay olsun" | **craft, learn**: onun ekranları `.sensei/taste.md`'de kalıba dönüşür |
 | "kural: sadece ilgili test projesini koş" | **rule**: `.sensei/team.md`'ye eklenir, her geliştiricinin Claude'u uyar |
+| "müdürüm niye görmediniz dedi", "müdürüm işlere nasıl bakıyor öğren" | **lead**: sözün arkasındaki soru `.sensei/lead.md`'ye yazılır, bug düzeltilir, aynı boşluğun olduğu en fazla üç yer listelenir |
+| "neyi kaçırdım", "buna dışarıdan bak" | bir değişikliğe, plana, PR'a ya da fikre **dışarıdan göz** |
+| "müdürüme ne kadar yakınım" | açık noktaları ilk kim gördü: sen, sensei ya da müdürün; bugün ve iki ay önce |
 | "refactor…", "worktree'leri birleştir" | **refactor**, **integrate** |
 | "önce neyi düzelteyim", "hook'um tetiklenmiyor" | **audit**, Claude kurulumunun **checkup**'ı |
 | küçük her şey | **direct**, tören yok |
@@ -83,7 +89,19 @@ Süreci atlamak için "just do it" de. `/sensei:do` yazmadan düz cümleyle iste
 
 Argümansız `/sensei:do` repoda neyin kurulu olduğunu, commit'lenmemiş işi, audit'in açık önceliklerini ve tek bir sonraki adımı gösterir.
 
-`/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve commit'ler. Yeni ekrana, yeniden tasarıma, büyük değişikliğe ve boyu ne olursa olsun yeni bir iş kuralına bir de dışarıdan göz bakar: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan asıl derdin çözülüp çözülmediğini, mantığın gerçek durumlarda tutup tutmadığını, daha basit bir yol olup olmadığını ve ekranı ilk kez görenin nerede takılacağını sorar. En fazla üç not yazar, hiçbir şeyi değiştirmez; kimsenin karar vermediği bir kural sana soru olarak döner. `/sensei:ship pr` push'a ve PR'a kadar gider. Bunun için kendi komutun varsa `.sensei/config.json`'da `publish` olarak yaz; ship işi ona devreder.
+`/sensei:ship` işi bitirir: sadece bu işin dosyalarını stage'ler, sonuca bir kez bakar (en fazla üç öneri), typecheck'i ve işin testlerini tek çağrıda koşar ve commit'ler. Dışarıdan bakılmamış bir iş varsa ona burada bakılır. `/sensei:ship pr` push'a ve PR'a kadar gider. Bunun için kendi komutun varsa `.sensei/config.json`'da `publish` olarak yaz; ship işi ona devreder.
+
+### Müdürün gibi bakmak
+
+İş birimi bir şey ister, sen ticket'ı çözersin, müdürün gerisini niye kimsenin görmediğini sorar. sensei bu farkı üç anda kapatır:
+
+1. **Başta** tek satır, *Söylenmeyen*: isteğin açık bıraktığı noktalar. "Bedel tutarın tamamından mı, kalan borçtan mı? Müşterinin ekstresinde de görünecek mi?" Claude devam eder, biliyorsan cevap verirsin. Sadece yapılan iş çöpe gidecekse ya da geri dönüşü zorsa durur; örneğin üründe o ekran zaten varsa.
+2. **Ekranda** işi bir kez kullanıcısı gibi baştan sona yapar; sadece yazılım için duran her tıklamayı, beklemeyi ve ikinci yeri çıkarır. Preview butonu, eli takip eden bir sonuca dönüşür.
+3. **Sonda** *dışarıdan göz*: yalnızca isteğini ve sonucu bilen, gerekçeleri bilmeyen bir ajan. Asıl dert çözülmüş mü, mantık tuhaf durumlarda da tutuyor mu, aynı veriyi başka kim kullanıyor? En fazla üç not. Hatalar düzeltilir; kimsenin karar vermediği bir kural, iş birimine olduğu gibi gönderebileceğin bir soru olarak döner. Cevabın `.sensei/lead.md`'de kalır, bir daha sorulmaz. Tek dosyada, iş kuralına dokunmayan birkaç satır bu bakışa girmez.
+
+Sadece müdürünün bildiği şey bir kez içeri girmek zorunda. Her sözünü Claude'a söyle ("müdürüm eskiler ne olacak dedi") ya da `/sensei:setup lead` ile başla. Koç modu `deep` iken Claude kendi listesini göstermeden önce *senin* ne gördüğünü sorar.
+
+Daha çok görmek süre ve token ister: test koşularımızda orta boy bir iş 50 saniyeye kadar uzadı ve maliyeti iki katına kadar çıktı. "just do it" hepsini atlar.
 
 Claude çalışan uygulamana bakarken sadece açar, filtreler ve kaydırır: gerçek kayıtlar salt okunurdur.
 
@@ -92,9 +110,10 @@ Claude çalışan uygulamana bakarken sadece açar, filtreler ve kaydırır: ger
 | Dosya | İçinde ne var | Commit'lenir mi? |
 |---|---|---|
 | `~/.claude/sensei/profile.md` | Profilin, seviyelerin, koç modu | Hayır: kişisel |
-| `~/.claude/sensei/journal.md` | Koç notları | Hayır: kişisel |
+| `~/.claude/sensei/journal.md` | Koç notları ve her açık noktayı ilk kimin gördüğü | Hayır: kişisel |
 | `.sensei/config.json` | Projenin komutları | **Evet** |
 | `.sensei/team.md` | Claude'un burada herkes için nasıl çalıştığı | **Evet** |
+| `.sensei/lead.md` | İşin nasıl yürüdüğü ve müdürünün sorduğu sorular. İsim yok | **Evet** |
 | `.sensei/taste.md` | Kalite çıtası ve ekibin UX kalıpları | **Evet** |
 | `.sensei/project.md` | Proje haritası: katmanlar, referans dosyalar, sözlük, kısıtlar | **Evet** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI yapı taşları ve altın ekran | **Evet** |
@@ -157,7 +176,7 @@ rm -rf ~/.claude/sensei
 
 ## sensei geliştirmek
 
-`evals/` içindeki eval suite Claude Code'un kendi `claude plugin eval`'i ile koşar; `python3 scripts/eval.py` tek komutta koşturur ve her case'in skorunu, tur sayısını ve süresini `evals/RESULTS.md`'ye, her koşu için bir geçmiş satırıyla yazar. `speed` case'leri (`--tag speed`) küçük bir düzeltme daha fazla tur, okuma ya da task list'e kaymaya başlayınca kırmızı olur. Sürüm öncesi koştur ve `RESULTS.md`'yi değişiklikle birlikte commit'le. Her koşu modeli senin hesabınla çağırır.
+`evals/` içindeki eval suite Claude Code'un kendi `claude plugin eval`'i ile koşar; `python3 scripts/eval.py` tek komutta koşturur ve her case'in skorunu, tur sayısını ve süresini `evals/RESULTS.md`'ye, her koşu için bir geçmiş satırıyla yazar. `speed` case'leri (`--tag speed`) küçük bir düzeltme daha fazla tur, okuma ya da task list'e kaymaya başlayınca kırmızı olur. Cevapları Sonnet değerlendirir; varsayılan hakem açıkça geçen bazı cevapları kaldı saydı. Sürüm öncesi koştur ve `RESULTS.md`'yi değişiklikle birlikte commit'le. Her koşu modeli senin hesabınla çağırır.
 
 ## SSS
 

@@ -1,5 +1,16 @@
 # Changelog
 
+**0.17.0**: sees what the request leaves out, and learns how your lead looks at work.
+- **Not said.** Flows that build or change behavior open with the one to three points the request leaves open, read off the request itself, so you can answer while Claude builds. The points are settled from the code, and the close says how (**Wider view**, at most three lines). Claude stops and asks only when the work would be thrown away or is hard to undo, for example when the product already has that screen.
+- **Fresh eyes at the end of every `do`**, no longer only in ship: bug fixes, refactors and medium changes too. One file with a few lines and no business rule goes without. The agent follows the person one step before and after the work, looks for who else uses the same data, and goes through a screen gesture by gesture. ship runs it only for work that has not had its look.
+- **The lead's questions.** A remark of a lead, manager or customer ("why didn't you see this?") becomes a question in `.sensei/lead.md`, one level more general than the remark, with where to look. It is asked of every next piece of work whose `When` fits. Answers to rule questions are kept there as facts, so nothing is asked twice. `/sensei:setup lead` starts the file from past corrections, review comments or five questions to send.
+- **The result follows the hand.** craft goes through the job once as its user before building and strikes the gestures that only serve the software. A step the request named (a Preview button) is replaced when the shorter way does the same at about the same size, and the reply says so. New principle in the craft checklist, now scored out of 24.
+- **Growing into it.** The coach note is the question that would have found the costliest miss. The mode `deep` asks what you see before showing its list. "How close am I to my lead?" counts who saw the points first, now and two months ago. New track G, Judgment.
+- ship leaves a business rule alone also when its answer looks plainly wrong (a paid invoice still charged a fee): it asks, with the case and its result today, and changes no code.
+- `gate.py follow-ups <author>` lists the commits where that person changed code someone else had just touched.
+- Cost, measured on the eval cases against 0.16.1: a medium change takes up to 50 seconds longer and costs up to twice as much. "just do it" skips it.
+- Evals: four new cases, and Sonnet as the judge, because the default judge failed replies that plainly passed.
+
 **0.16.1**: the fresh eyes look at the logic first.
 - The outside agent walks one ordinary and two awkward cases with real values through the work and says where the answer is wrong, unfair or decided by nobody. Wrong logic comes before looks.
 - It also runs for a new or changed business rule of any size (a calculation, an approval or status flow, who may see or do what). 0.16.0 skipped these as small.

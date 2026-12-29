@@ -176,6 +176,43 @@ class LearnFrom(unittest.TestCase):
         self.assertIn("no commits by 'nobody'", out)
 
 
+class FollowUps(unittest.TestCase):
+    def as_author(self, r, name, day):
+        when = "2026-01-%02dT10:00:00+00:00" % day
+        return r.env({"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": name.lower() + "@example.com",
+                      "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
+
+    def history(self):
+        r = Repo()
+        r.write("src/lateFee.js", "total * 0.02\n")
+        r.write("src/other.js", "1\n")
+        r.commit("add late fee", env=self.as_author(r, "Ana", 5))
+        r.write("src/lateFee.js", "(total - paid) * 0.02\n")
+        r.commit("fee on the open balance only", env=self.as_author(r, "Lead", 7))
+        r.write("src/lateFee.js", "Math.max(0, total - paid) * 0.02\n")
+        r.write("src/own.js", "1\n")
+        r.commit("never below zero", env=self.as_author(r, "Lead", 8))
+        return r
+
+    def test_a_correction_is_paired_with_the_work_before_it(self):
+        out = self.history().tool("follow-ups", "lead", "--since", "2025-12-01")[1]
+        self.assertIn("1 of 2 commits by 'lead'", out)
+        self.assertIn("fee on the open balance only", out)
+        self.assertRegex(out, r"after \w+ 2026-01-05 add late fee: src/lateFee\.js\n")
+
+    def test_their_own_later_commits_are_not_corrections(self):
+        self.assertNotIn("never below zero", self.history().tool("follow-ups", "lead", "--since", "2025-12-01")[1])
+
+    def test_outside_the_window_is_left_out(self):
+        out = self.history().tool("follow-ups", "lead", "--since", "2025-12-01", "--within", "1")[1]
+        self.assertIn("none on files someone else touched up to 1 days before", out)
+
+    def test_unknown_author_and_bad_window(self):
+        r = Repo()
+        self.assertIn("no commits by 'nobody'", r.tool("follow-ups", "nobody")[1])
+        self.assertEqual(r.tool("follow-ups", "t", "--within", "soon")[0], 1)
+
+
 class Patterns(unittest.TestCase):
     def test_changed_file_missing_pattern_is_reported(self):
         r = Repo()

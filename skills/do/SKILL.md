@@ -17,13 +17,14 @@ These hold in every flow below, craft and fix included.
 - Never give two files names that differ only in case (`AttentionGroup.tsx` next to `attentionGroup.ts`): pick another name for the second.
 - While building, run nothing; the one exception is fix's reproduction, which runs the new failing test once to show it is red. When the code is written, run the work's test files and any throwaway render in one test command chained with the typecheck by `&&`, in one shell call. A fix after that reruns what failed plus the test of any file the fix touched, in the same call, so `ship` has nothing to rerun. A throwaway render that fails on its fake data rather than on the screen is deleted, not fixed: say "screen not seen" in the close. Never `commands.test_fast` or the full suite: CI owns the wide run.
 - Real records are read-only: in the running app open, filter and scroll, nothing else. Many screens save by themselves. Try an edit only on faked data or a test record the user named. If a write went out anyway, stop and tell the user which record and what changed; put it back only with their yes.
+- In a flow that builds or changes behavior, the announcement names what the request leaves out (section 3b): the user can answer while you build. In the close it is too late.
 - Task list only for large work.
 
 ## Context, once
 
-Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work). If `team.md` has `## Extends`, read the `team.md` of each repo it lists too; its own rules win. In a linked worktree without `.sensei/`, read the main worktree's.
+Read once per conversation, each only if it exists, and skip any already in this conversation: `~/.claude/sensei/profile.md` (its `## Summary`: who the user is and the language to speak), `.sensei/team.md` (rules for this repo: follow them), `.sensei/config.json` (the project's commands), `.sensei/project.md` (the project map: the reference file for each kind of work), `.sensei/lead.md` (how the business works, and the questions the lead asks). If `team.md` has `## Extends`, read the `team.md` and `lead.md` of each repo it lists too; its own rules win. In a linked worktree without `.sensei/`, read the main worktree's.
 
-Read them all in one shell call together with `git status`. They belong to a repo, not to the folder the session opened in: when the work reaches a sibling repo, read that repo's `team.md`, `config.json` and `project.md` in one call before editing or running anything there, and use its own `commands`, exactly as written.
+Read them all in one shell call together with `git status`. They belong to a repo, not to the folder the session opened in: when the work reaches a sibling repo, read that repo's `team.md`, `config.json`, `project.md` and `lead.md` in one call before editing or running anything there, and use its own `commands`, exactly as written.
 
 `run` in `config.json` is for screen work only: where the app answers, what else must be up, who signs in. Check the addresses in one call. An app that answers is used as it is; one that does not is never started for a look, only when the user asks (`commands.dev`). If the look needs a sign-in, ask for it in the first reply and go on building; never wait for it.
 
@@ -42,6 +43,7 @@ First row that fits. Screen work always reads `../craft/SKILL.md` before the fir
 
 | The request is about… | Signals | Flow |
 |---|---|---|
+| Something the lead, a manager or a customer saw and the team did not, also when it is a bug | "my lead asked why we didn't see…", "how did nobody notice", a pasted review comment, "learn how my lead looks at things" | **lead**: `../eyes/references/lead.md`; it writes the question down and hands a bug on to fix itself |
 | An answer, not a change | "why is this here", "who changed it", "how does it work", "what could be done", "is he right?", "just answer", "no code" | **ask**: `references/ask.md` |
 | Something broken | error, stack trace, "doesn't work", "wrong value" | `../fix/SKILL.md` |
 | A new screen or user-facing feature | "add a screen", "new page", "build a…" | `../craft/SKILL.md`, new |
@@ -51,10 +53,11 @@ First row that fits. Screen work always reads `../craft/SKILL.md` before the fir
 | Works but feels rough | "make it nicer", "more professional", "polish" | `../craft/SKILL.md`, polish |
 | A teammate's work to learn from | "make mine as easy as X's screen", "use what they did on…", "I want my work to be like X's" | `../craft/SKILL.md`, learn |
 | Two things side by side | two screenshots, "why is theirs better" | `../craft/SKILL.md`, compare |
+| An outside look | "what did I miss", "look at this from outside", "what would my lead say", on a change, a plan, someone's PR or an idea | `../eyes/references/fresh-eyes.md` |
 | Shipping | "review", "ready to merge?", "commit", "PR" | tell them to run `/sensei:ship` |
 | Repo health | "what should I fix first", "is this repo AI-ready" | `../setup/references/audit.md` |
 | Claude Code setup | CLAUDE.md, hooks, permissions, skills, MCP | `../setup/references/checkup.md` |
-| The user themself | "my profile", "my level", "coach mode" | `../setup/references/onboard.md` or `references/coach.md` |
+| The user themself | "my profile", "my level", "coach mode", "how close am I to my lead" | `../setup/references/onboard.md` or `references/coach.md` |
 | How Claude should work here, for everyone | "rule: …", "from now on always…", "never do X in this repo", "teach the team that…" | **rule** (section 5b) |
 | Restructuring without behavior change | "refactor", "clean up", "split this" | `references/refactor.md` |
 | Bringing parallel work together | "merge the worktrees", "integrate the agents' branches" | `references/integrate.md` |
@@ -76,9 +79,37 @@ Size is about the diff you expect, not the effort of thinking:
 
 New tests go where they pay: a bug gets a failing test first, and new logic (calculations, validation, state or approval transitions, data access) gets tests. Presentation (layout, text, styling, wiring an existing component) gets none.
 
+## 3b. The wider view
+
+A request says what to do, often as a solution somebody already picked. The lead sees what it is for and what it leaves out. Every flow that builds or changes behavior looks that way; direct work, fix and refactor go without. Three moments:
+
+**1. In the announcement, from the request alone.** One **Not said** line: the one to three points the request leaves open that change what gets built, each as a short question. Ask yourself:
+
+- **The job**: what does the person do right before this and right after it? Are they done then, or do they go on in Excel, on the phone, in another screen?
+- **The way there**: on a screen, which click, wait or second place exists only for the software (a button to see the result, a choice the data already answers)? Craft's "Walk it" takes it out.
+- **The undecided**: which cases does the rule meet that the request says nothing about: half done, taken back, done twice, the last day, records that already exist, the wrong person?
+- **The others**: which screen, report, export or integration shows the same thing, and must it still agree afterwards?
+- **The lead's questions**: each one in `.sensei/lead.md` whose `When` fits.
+
+> → **craft, change**: a late fee column on the invoice list. (Say "just do it" to skip the process.)
+>
+> **Not said**: is the fee on the full amount or on what is still open? Does the statement the customer gets show it too? I look in the code and go on; say so if you know.
+
+A request that leaves nothing open gets no such line. With the coach mode `deep` in the profile, let the user look first: `references/coach.md`, "The lead's eye".
+
+**2. While reading, settle each point.** Use the code step 1 opens, plus one targeted search for who else uses the same data or rule. Look also at **the place**: is this the problem, or one place where it shows, and does the product already do it? What the code answers is settled. For the rest take the most likely answer, keep it in one place in the code, and go on. What you saw beyond the request is said, not built.
+
+Stop and ask one question instead, in at most twelve lines, only when going on would be thrown away or is hard to undo: the product already does this, the real need is clearly another one, or a wrong guess would put wrong money, access or data into real records. If the answer is the business's to give, write the question so the user can send it on as it is: two or three sentences in that person's language, no code words. A flow that already stops for the user (redesign, an open new screen, craft's questions) takes these points into that same stop.
+
+**3. In the close, how each was settled**: at most three lines under **Wider view**, the ones the user would want to know or change, points found while reading included:
+
+> **Wider view**
+> - Partly paid invoices: the fee is on what is still open. One line in `lateFee.ts` changes it.
+> - The monthly statement prints its own total and does not show the fee. Not in this work; say so if it should be.
+
 ## 4. Announce, then go
 
-The first line of your reply is always the announcement, before any finding, question or setup hint, even when the flow seems obvious. Then start:
+Your first message always opens with the announcement, sent together with the first read: before any finding, question or setup hint, even when the flow seems obvious. In a flow that builds or changes behavior it carries the **Not said** line (3b):
 
 > → **fix**: stack trace and a clear wrong value. Reproducing it first. (Say "just do it" to skip the process.)
 
@@ -105,11 +136,19 @@ Team rules live in `.sensei/team.md` and are read by every developer's `/sensei:
 
 When the user corrects how you work and the correction would apply to anyone in this repo ("don't run the whole suite", "always ask before touching migrations"), follow it, then offer once at the close: "Make it a team rule? → `<one line>`". Add it only on yes.
 
+A remark of the lead or a customer that comes in during other work ("my lead also asked what happens to the old ones") is a different thing: do the work, then write its question to `.sensei/lead.md` (`../eyes/references/lead.md`, steps 2 and 3) and name the line in the close.
+
+## 5c. Fresh eyes
+
+Every piece of work that changed code gets one outside look before the close, by an agent that knows the request and the result but not your reasons: bug fixes, refactors and craft work included. Running `/sensei:do` is the user's request for this agent. Follow `../eyes/references/fresh-eyes.md`; it says what is too small for it, holds the prompt to send, and what to do with the answer. Read it while you build and send the agent in the same message as the final test and typecheck call. The close waits for both.
+
 ## 6. Close
 
-Do not start another flow unasked. At most eight lines in all; assumptions only the ones the user may want to change, one short line each. End with:
+Do not start another flow unasked. At most eight lines, the wider view and the notes of the fresh eyes not counted. End with:
 
 - what changed and how it was verified, in one or two lines, naming what the screen was seen with: a real record, faked data, or not seen;
+- the **Wider view** (3b): how each open point was settled, at most three lines;
+- the notes of the fresh eyes, at most three, marked as theirs;
 - when the request quotes someone else (a business user, a customer), one or two sentences the user can send them as they are, with no code words;
-- at most one coach note, only on a clear signal, following `references/coach.md` (read the coach mode from the profile);
+- unless the coach mode in the profile is `off`: one coach note, following `references/coach.md`. When the wider view or the fresh eyes found something the user had not said, it is the question that would have found it ("sensei › Ask first next time: <question>"), so that the user asks it first next time, and the journal gets its `seen` line. Otherwise only on a clear signal;
 - the next step, usually: "`/sensei:ship` to commit, `/sensei:ship pr` to go on to the pull request." If the repo has no `.sensei/config.json`, the next step is instead: "`/sensei:setup` writes the project map and config for this repo (~5 min)." If it has a config but no `.sensei/project.md`, add once: "`/sensei:setup map` writes the project map (~1 min)."

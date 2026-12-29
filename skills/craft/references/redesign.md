@@ -19,7 +19,7 @@ Read the related brief in `.sensei/briefs/` and `.sensei/taste.md` if they exist
 
 ## 3. Diagnose
 
-- Score the current screen with `craft-checklist.md`, for example "7/22".
+- Score the current screen with `craft-checklist.md`, for example "7/24".
 - Name the top three **structural** problems: what is shown, in what order, what the screen is built around. Example: "built around two schema trees, while the user's question is 'am I ready?'".
 - Keep surface issues (spacing, colors, copy) separate. Polish handles those later.
 
@@ -61,7 +61,7 @@ Order, showing the result after each step:
 
 ## 6. Before and after
 
-- Re-score with the craft checklist: "7/22 → 18/22".
+- Re-score with the craft checklist: "7/24 → 19/24".
 - Show a short before-and-after table over the principles that changed.
 - Check the must-not-lose list item by item.
 - Offer to save new principles to `.sensei/taste.md`.

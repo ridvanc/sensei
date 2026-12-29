@@ -207,7 +207,7 @@ SessionStart hook'u yalnızca kısa özetleri yükler: profil özeti, çıta ilk
 
 ## Büyüme (ikincil)
 
-Kapılar zemini taşır; coach geliştiricinin kendi seviyesini yükseltir. Altı track, her birinde dört seviye:
+Kapılar zemini taşır; coach geliştiricinin kendi seviyesini yükseltir. Yedi track, her birinde dört seviye:
 
 | Track | Konu |
 |---|---|
@@ -217,6 +217,7 @@ Kapılar zemini taşır; coach geliştiricinin kendi seviyesini yükseltir. Alt�
 | **D. Extending** | Skill, hook, MCP server, ekip plugin'i |
 | **E. AI product building** | Claude API, tool use, agent tasarımı, eval |
 | **F. Craft** | Brief, kalite çıtası, cila turları |
+| **G. Judgment** | İsteğin söylemediğini görmek: iş mantığı, etkilenen yerler, müdürün soruları |
 
 Seviyeler: **L1 Kullanır**, **L2 Yapılandırır**, **L3 İnşa eder**, **L4 Standartlaştırır**. Seviye atlamak için repoda somut kanıt gerekir.
 
@@ -335,6 +336,17 @@ Changelog'daki gerekçeler: kapılar uzun işlerde zamanın çoğunu yiyordu (0.
 Bedeli: "doğrulanmamış iş imkânsız" hedefi artık yok. Doğrulama modelin akışa uymasına bağlı. Zorlama isteyen ekip bunu CI'a ya da kendi git hook'larına koyar.
 
 Açık soru: zorlamanın ucuz bir kısmı (ör. commit'te sadece secret ve silencer taraması, test koşmadan) geri gelmeli mi?
+
+## 0.17 kararı: müdürün gözü
+
+Sorun: iş birimi bir çözüm ister, ekip onu yapar, müdür gerisini görür. Fark kodda değil, işin resminde.
+
+- Resmin bir kısmı istekten ve koddan çıkar: başta *Söylenmeyen* satırı, sonda dışarıdan göz. İkisi de komut eklemez; `do`'nun içindedir.
+- Resmin gerisi yalnızca müdürün kafasında. İçeri `.sensei/lead.md` ile girer: her sözü, bir üst seviyede bir soruya çevrilir. Dosyada isim yok; ekip ortak kullanır.
+- Amaç kullanıcının o soruyu kendisinin sorması: koç notu cevabı değil soruyu verir, `journal.md` ilk kimin gördüğünü sayar.
+- Dışarıdan göz tek ajan, tek tur, en fazla üç not. Puanlayan ve tekrar tekrar cilalayan `critic`'e dönülmedi.
+
+Açık soru: `lead.md` gerçek repoda ne kadar hızlı doluyor ve soruları gerçekten yeni boşluk yakalıyor mu? Dogfood gösterecek.
 
 ## Açık kararlar
 

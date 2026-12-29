@@ -14,6 +14,8 @@ sensei is three commands for Claude Code: `setup` once per repo, `do` for any pi
 What it is, honestly: Markdown instructions that shape how Claude works, plus one small Python helper the skills call. **It runs no hooks.** Nothing checks the work on its own between commands, and nothing stops a commit. Quality comes from the workflow Claude follows: a failing test before a fix, the work's own tests and the typecheck run once at the end, one look at the real screen, and a short review before the commit. CI owns the wide test run.
 
 - **One entry point.** `/sensei:do` reads your words and picks the flow: fix, new screen, change, redesign, polish, refactor, rule, audit or a direct edit.
+- **Sees what the request leaves out.** Before it builds, Claude says what nobody mentioned: the partly paid invoice, the statement that shows another number, the button that is only there for the software. When it is done, an agent that did not do the work looks at it from outside.
+- **Learns how your lead looks at work, and passes it on.** Every "why didn't you see this?" becomes a question in `.sensei/lead.md`, asked of the next piece of work. The coach gives you the question, not only the answer, until you ask it first.
 - **Screens that get used, not just screens that work.** A brief that describes the user's job, the product's own components, every state built, and one look at the real screen.
 - **One team, one Claude.** Team rules, the project map and the UX patterns live in `.sensei/`, committed, so every developer's Claude works the same way.
 - **Light on tokens and turns.** Nothing runs while building; checks run once, in one shell call. The fixed cost per session is checked in CI to stay under 700 tokens.
@@ -55,9 +57,10 @@ About five minutes, once per repo:
 4. **Cleanup** of what an older sensei installed (see [Upgrading from 0.12 or older](#upgrading-from-012-or-older)).
 5. **Quick checkup** of CLAUDE.md and `.claude/`.
 6. **UI map** and **project map**: the product's components and golden screen, and one reference file per kind of work.
-7. **Audit** of engineering quality and AI-readiness, if you want it now.
+7. **Your lead's questions**, if you want them now: from the commits where someone corrected the team's work, from review comments, or from five questions you send them.
+8. **Audit** of engineering quality and AI-readiness, if you want it now.
 
-`/sensei:setup <part>` reruns one part: `profile`, `commands`, `cleanup`, `ui`, `map`, `audit`.
+`/sensei:setup <part>` reruns one part: `profile`, `commands`, `cleanup`, `ui`, `map`, `lead`, `audit`.
 
 ## Daily use
 
@@ -75,6 +78,9 @@ About five minutes, once per repo:
 | "too crowded", "I don't like this screen", "make it nicer" | **craft**: too much on screen, redesign (two or three directions, you pick, then it builds), polish |
 | "make mine as easy as Ana's orders screen" | **craft, learn**: her screens become patterns in `.sensei/taste.md` |
 | "rule: run only the related test project" | **rule**: added to `.sensei/team.md`, followed by every developer's Claude |
+| "my lead asked why we didn't see…", "learn how my lead looks at things" | **lead**: the question behind the remark goes to `.sensei/lead.md`, the bug gets fixed, up to three other places with the same gap are listed |
+| "what did I miss", "look at this from outside" | **fresh eyes** on a change, a plan, a pull request or an idea |
+| "how close am I to my lead" | who saw the open points first: you, sensei or your lead, now and two months ago |
 | "refactor…", "merge the worktrees" | **refactor**, **integrate** |
 | "what should I fix first", "my hook doesn't fire" | **audit**, **checkup** of your Claude setup |
 | anything small | **direct**, no ceremony |
@@ -83,7 +89,19 @@ Say "just do it" to skip the process. Ask in plain words without `/sensei:do` an
 
 `/sensei:do` with no words shows what is set up in the repo, uncommitted work, the audit's open priorities and one next step.
 
-`/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits. A new screen, a redesign, a large change or a new business rule of any size also gets fresh eyes: an agent that knows only your request and the result, not the reasons, asks whether it solves the real need, whether the logic holds in real cases, whether there is a simpler way and where a newcomer gets stuck. It writes at most three notes and changes nothing; a rule nobody decided comes back to you as a question. `/sensei:ship pr` goes on to the push and the pull request. If you have your own command for that, set it as `publish` in `.sensei/config.json` and ship hands over to it.
+`/sensei:ship` finishes the work: stages only this work's files, takes one look at the result (up to three suggestions), runs the typecheck and the work's tests in one call, and commits. Work that has not had its outside look yet gets it here. `/sensei:ship pr` goes on to the push and the pull request. If you have your own command for that, set it as `publish` in `.sensei/config.json` and ship hands over to it.
+
+### Working like your lead
+
+The business asks for something, you solve the ticket, and your lead asks why nobody saw the rest. sensei works on that gap at three moments:
+
+1. **At the start**, one *Not said* line: the points the request leaves open. "Is the fee on the full amount or on what is still open? Does the customer's statement show it too?" Claude goes on and you answer if you know. It stops only when going on would be thrown away or is hard to undo, for example when the product already has that screen.
+2. **On a screen**, it goes through the job once as its user and takes out every click, wait and second place that is only there for the software. A Preview button becomes a result that follows the hand.
+3. **At the end**, *fresh eyes*: an agent that knows only your request and the result, not the reasons. Does it solve the real need, does the logic hold in awkward cases, what else uses the same data? At most three notes. Defects are fixed, a rule nobody decided comes back as a question you can send to the business as it is. Your answer is kept in `.sensei/lead.md` and not asked again. One file with a few lines and no business rule goes without this look.
+
+What only your lead knows has to come in once. Tell Claude each remark ("my lead asked what happens to the old ones"), or start with `/sensei:setup lead`. With the coach mode `deep`, Claude asks what *you* see before it shows its own list.
+
+Seeing more costs time and tokens: in our test runs medium work took up to 50 seconds longer and cost up to twice as much. "just do it" skips all of it.
 
 When Claude looks at your running app, it only opens, filters and scrolls: real records are read-only.
 
@@ -92,9 +110,10 @@ When Claude looks at your running app, it only opens, filters and scrolls: real 
 | File | What it holds | Commit it? |
 |---|---|---|
 | `~/.claude/sensei/profile.md` | Your profile, levels, coach mode | No: personal |
-| `~/.claude/sensei/journal.md` | Coach notes | No: personal |
+| `~/.claude/sensei/journal.md` | Coach notes, and who saw each open point first | No: personal |
 | `.sensei/config.json` | The project's commands | **Yes** |
 | `.sensei/team.md` | How Claude works here, for everyone | **Yes** |
+| `.sensei/lead.md` | How the business works, and the questions your lead asks. No names | **Yes** |
 | `.sensei/taste.md` | The quality bar and the team's UX patterns | **Yes** |
 | `.sensei/project.md` | Project map: layers, reference files, vocabulary, constraints | **Yes** |
 | `.sensei/ui.md`, `.sensei/ref/` | UI building blocks and the golden screen | **Yes** |
@@ -157,7 +176,7 @@ rm -rf ~/.claude/sensei
 
 ## Developing sensei
 
-The eval suite in `evals/` runs with Claude Code's own `claude plugin eval`; `python3 scripts/eval.py` runs it in one command and records the scores, turns and seconds per case in `evals/RESULTS.md`, one history line per run. The `speed` cases (`--tag speed`) fail when a small fix starts taking more turns, reads or a task list. Run it before a release and commit `RESULTS.md` with the change. Each run calls the model on your account.
+The eval suite in `evals/` runs with Claude Code's own `claude plugin eval`; `python3 scripts/eval.py` runs it in one command and records the scores, turns and seconds per case in `evals/RESULTS.md`, one history line per run. The `speed` cases (`--tag speed`) fail when a small fix starts taking more turns, reads or a task list. Replies are judged by Sonnet, since the default judge failed some that plainly passed. Run it before a release and commit `RESULTS.md` with the change. Each run calls the model on your account.
 
 ## FAQ
 

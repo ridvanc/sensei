@@ -64,6 +64,8 @@ def main(args):
         cmd += ["--runs", "1"]
     if "--ablation" not in args:
         cmd += ["--ablation", "none"]  # the no-plugin arm doubles the cost; ask for it when you need Δ
+    if "--judge-model" not in args:
+        cmd += ["--judge-model", "sonnet"]  # haiku, the default, failed replies that plainly passed
     if "--threshold" not in args:
         cmd += ["--threshold", "0"]  # the score goes to RESULTS.md; this script decides nothing
     code = subprocess.run(cmd + args).returncode
@@ -75,6 +77,11 @@ def main(args):
         return code or 1
     if res.get("partial"):
         print("partial run (%s): RESULTS.md not changed" % res.get("partialReason"), file=sys.stderr)
+        return 2
+
+    if "hit your" in json.dumps([r.get("error") for c in res.get("cases", [])
+                                 for r in (c.get("arms") or {}).get("with") or []]):
+        print("usage limit reached during the run: RESULTS.md not changed", file=sys.stderr)
         return 2
 
     rows, all_runs = [], []
@@ -92,12 +99,14 @@ def main(args):
             (", ".join(failed + errors) or "–").replace("|", "/")))
 
     agg = res.get("aggregates") or {}
+    # with threshold 0 the command itself counts every case as passed
+    passed = sum((c.get("aggregates") or {}).get("score", 0) >= 1 for c in res.get("cases", []))
     tags = option(args, "--tag", "all")
     model = option(args, "--model", "default")
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     line = "| %s | %s | %s | %s | %s | %s | %s/%s | %.2f | %.1f | %.0f s | $%.2f |" % (
         stamp, version(), commit(), res.get("claudeVersion", "?"), model, tags,
-        agg.get("casesPassed", 0), agg.get("casesTotal", 0), agg.get("overallScore", 0),
+        passed, agg.get("casesTotal", 0), agg.get("overallScore", 0),
         mean([r.get("turns") for r in all_runs]), mean([r.get("durationSeconds") for r in all_runs]),
         res.get("costUsd") or 0)
 
